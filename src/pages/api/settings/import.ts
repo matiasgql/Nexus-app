@@ -1,6 +1,15 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { notes, projects, tasks } from '../../../db/schema';
+import {
+  financeAccounts,
+  financeCategories,
+  financeRecurring,
+  financeTransactions,
+  notes,
+  projects,
+  tasks,
+} from '../../../db/schema';
+import { ensureDefaultAccount } from '../../../lib/finance';
 import { errorJson, json } from '../../../lib/http';
 
 const legacyTaskSchema = z.object({
@@ -48,6 +57,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
   let rawTasks: unknown[] = [];
   let rawProjects: unknown[] = [];
   let rawNotes: unknown[] = [];
+  let rawFinAccounts: unknown[] = [];
+  let rawFinCategories: unknown[] = [];
+  let rawFinTransactions: unknown[] = [];
+  let rawFinRecurring: unknown[] = [];
 
   if (Array.isArray(raw)) {
     rawTasks = raw;
@@ -56,6 +69,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (Array.isArray(obj.tasks)) rawTasks = obj.tasks;
     if (Array.isArray(obj.projects)) rawProjects = obj.projects;
     if (Array.isArray(obj.notes)) rawNotes = obj.notes;
+    if (Array.isArray(obj.financeAccounts)) rawFinAccounts = obj.financeAccounts;
+    if (Array.isArray(obj.financeCategories)) rawFinCategories = obj.financeCategories;
+    if (Array.isArray(obj.financeTransactions)) rawFinTransactions = obj.financeTransactions;
+    if (Array.isArray(obj.financeRecurring)) rawFinRecurring = obj.financeRecurring;
   } else {
     return errorJson('Formato JSON no reconocido', 400);
   }
@@ -63,6 +80,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   let importedTasks = 0;
   let importedProjects = 0;
   let importedNotes = 0;
+  let importedFinance = 0;
   const now = new Date().toISOString();
 
   for (const rp of rawProjects) {
@@ -121,12 +139,132 @@ export const POST: APIRoute = async ({ request, locals }) => {
     importedNotes++;
   }
 
+  // Import Finance data (mapping old IDs -> new IDs safely)
+  const accIdMap = new Map<string, string>();
+  for (const ra of rawFinAccounts) {
+    if (!ra || typeof ra !== 'object') continue;
+    const obj = ra as Record<string, unknown>;
+    if (typeof obj.name !== 'string' || !obj.name.trim()) continue;
+    const newId = crypto.randomUUID();
+    if (typeof obj.id === 'string') accIdMap.set(obj.id, newId);
+    await locals.db.insert(financeAccounts).values({
+      id: newId,
+      userId,
+      name: obj.name.trim().slice(0, 60),
+      type:
+        obj.type === 'cash' ||
+        obj.type === 'wallet' ||
+        obj.type === 'savings' ||
+        obj.type === 'credit'
+          ? obj.type
+          : 'bank',
+      currency: typeof obj.currency === 'string' ? obj.currency.slice(0, 6) : 'ARS',
+      initialBalance: Number(obj.initialBalance) || 0,
+      color: typeof obj.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(obj.color) ? obj.color : '#0A84FF',
+      icon: typeof obj.icon === 'string' ? obj.icon.slice(0, 32) : 'wallet',
+      archived: Boolean(obj.archived),
+      createdAt: now,
+    });
+    importedFinance++;
+  }
+
+  const catIdMap = new Map<string, string>();
+  for (const rc of rawFinCategories) {
+    if (!rc || typeof rc !== 'object') continue;
+    const obj = rc as Record<string, unknown>;
+    if (typeof obj.name !== 'string' || !obj.name.trim()) continue;
+    const newId = crypto.randomUUID();
+    if (typeof obj.id === 'string') catIdMap.set(obj.id, newId);
+    await locals.db.insert(financeCategories).values({
+      id: newId,
+      userId,
+      name: obj.name.trim().slice(0, 60),
+      type: obj.type === 'income' ? 'income' : 'expense',
+      color: typeof obj.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(obj.color) ? obj.color : '#0A84FF',
+      icon: typeof obj.icon === 'string' ? obj.icon.slice(0, 32) : 'tag',
+      budgetLimit: obj.budgetLimit != null ? Number(obj.budgetLimit) : null,
+    });
+    importedFinance++;
+  }
+
+  if (rawFinTransactions.length > 0 || rawFinRecurring.length > 0) {
+    const fallbackAcc = await ensureDefaultAccount(locals.db, userId);
+
+    for (const rt of rawFinTransactions) {
+      if (!rt || typeof rt !== 'object') continue;
+      const obj = rt as Record<string, unknown>;
+      const amt = Number(obj.amount);
+      if (!Number.isFinite(amt) || amt <= 0 || typeof obj.title !== 'string') continue;
+      const mappedAcc =
+        (typeof obj.accountId === 'string' && accIdMap.get(obj.accountId)) ||
+        fallbackAcc.id;
+      const mappedTo =
+        typeof obj.toAccountId === 'string' ? (accIdMap.get(obj.toAccountId) ?? null) : null;
+      const mappedCat =
+        typeof obj.categoryId === 'string' ? (catIdMap.get(obj.categoryId) ?? null) : null;
+      await locals.db.insert(financeTransactions).values({
+        id: crypto.randomUUID(),
+        userId,
+        type:
+          obj.type === 'income' || obj.type === 'transfer' ? obj.type : 'expense',
+        amount: amt,
+        currency: typeof obj.currency === 'string' ? obj.currency.slice(0, 6) : 'ARS',
+        accountId: mappedAcc,
+        toAccountId: mappedTo,
+        categoryId: mappedCat,
+        title: obj.title.trim().slice(0, 160),
+        notes: typeof obj.notes === 'string' ? obj.notes : null,
+        paymentMethod: 'other',
+        tags: typeof obj.tags === 'string' ? obj.tags : JSON.stringify(Array.isArray(obj.tags) ? obj.tags : []),
+        date: typeof obj.date === 'string' ? obj.date.slice(0, 10) : now.slice(0, 10),
+        installmentGroupId: null,
+        installmentCurrent: obj.installmentCurrent != null ? Number(obj.installmentCurrent) : null,
+        installmentTotal: obj.installmentTotal != null ? Number(obj.installmentTotal) : null,
+        createdAt: now,
+      });
+      importedFinance++;
+    }
+
+    for (const rr of rawFinRecurring) {
+      if (!rr || typeof rr !== 'object') continue;
+      const obj = rr as Record<string, unknown>;
+      const amt = Number(obj.amount);
+      if (!Number.isFinite(amt) || amt <= 0 || typeof obj.title !== 'string') continue;
+      const mappedAcc =
+        (typeof obj.accountId === 'string' && accIdMap.get(obj.accountId)) ||
+        fallbackAcc.id;
+      const mappedCat =
+        typeof obj.categoryId === 'string' ? (catIdMap.get(obj.categoryId) ?? null) : null;
+      await locals.db.insert(financeRecurring).values({
+        id: crypto.randomUUID(),
+        userId,
+        title: obj.title.trim().slice(0, 120),
+        amount: amt,
+        currency: typeof obj.currency === 'string' ? obj.currency.slice(0, 6) : 'ARS',
+        accountId: mappedAcc,
+        categoryId: mappedCat,
+        frequency:
+          obj.frequency === 'weekly' || obj.frequency === 'yearly'
+            ? obj.frequency
+            : 'monthly',
+        nextDueDate:
+          typeof obj.nextDueDate === 'string'
+            ? obj.nextDueDate.slice(0, 10)
+            : now.slice(0, 10),
+        active: obj.active !== false,
+        createdAt: now,
+      });
+      importedFinance++;
+    }
+  }
+
   return json({
     ok: true,
     imported: {
       tasks: importedTasks,
       projects: importedProjects,
       notes: importedNotes,
+      finance: importedFinance,
     },
   });
 };

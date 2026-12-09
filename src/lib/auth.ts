@@ -110,6 +110,16 @@ export function createAuth(env: Env, requestUrl?: string) {
           defaultValue: 'user',
           input: false,
         },
+        themeMode: {
+          type: 'string',
+          defaultValue: 'dark',
+          input: false,
+        },
+        accentColor: {
+          type: 'string',
+          defaultValue: '#0A84FF',
+          input: false,
+        },
       },
     },
     session: {

@@ -22,6 +22,17 @@ export function HealthView() {
   const [syncing, setSyncing] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
 
+  // Interactive SVG tooltip states
+  const [hoveredSleep, setHoveredSleep] = useState<HealthSummaryDTO | null>(null);
+  const [hoveredSteps, setHoveredSteps] = useState<HealthSummaryDTO | null>(null);
+  const [hoveredHr, setHoveredHr] = useState<HealthSummaryDTO | null>(null);
+  const [hoveredCorr, setHoveredCorr] = useState<{
+    date: string;
+    sleepHours: number;
+    energy: number;
+    mood: number;
+  } | null>(null);
+
   // Manual form
   const [mDate, setMDate] = useState(() => todayIsoDate(new Date().getTimezoneOffset()));
   const [mSteps, setMSteps] = useState('');
@@ -104,6 +115,39 @@ export function HealthView() {
     );
   }, [summaries]);
 
+  const recordsAndDeltas = useMemo(() => {
+    const maxSteps = summaries.reduce((m, s) => Math.max(m, s.steps ?? 0), 0);
+    const maxSleep = summaries.reduce(
+      (m, s) => Math.max(m, s.sleepTotalMinutes ?? 0),
+      0
+    );
+
+    const last7 = summaries.slice(-7);
+    const prev7 = summaries.slice(-14, -7);
+
+    const avgOf = (arr: HealthSummaryDTO[], fn: (s: HealthSummaryDTO) => number | null) => {
+      const vals = arr.map(fn).filter((v): v is number => v != null && v > 0);
+      if (!vals.length) return null;
+      return vals.reduce((a, b) => a + b, 0) / vals.length;
+    };
+
+    const sLast = avgOf(last7, (s) => s.steps);
+    const sPrev = avgOf(prev7, (s) => s.steps);
+    const stepsDeltaPct =
+      sLast != null && sPrev != null && sPrev > 0
+        ? Math.round(((sLast - sPrev) / sPrev) * 100)
+        : null;
+
+    const slLast = avgOf(last7, (s) => s.sleepTotalMinutes);
+    const slPrev = avgOf(prev7, (s) => s.sleepTotalMinutes);
+    const sleepDeltaPct =
+      slLast != null && slPrev != null && slPrev > 0
+        ? Math.round(((slLast - slPrev) / slPrev) * 100)
+        : null;
+
+    return { maxSteps, maxSleep, stepsDeltaPct, sleepDeltaPct };
+  }, [summaries]);
+
   const moodSleepPairs = useMemo(() => {
     if (!data) return [];
     const moodByDate = new Map<string, MoodLogDTO>();
@@ -178,44 +222,79 @@ export function HealthView() {
         </div>
       </div>
 
-      {/* KPI Row */}
+      {/* KPI & Records Row */}
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4">
-          <p class="text-xs text-[#8E8E93]">Promedio pasos ({range}d)</p>
-          <p class="mt-1 text-2xl font-semibold text-white">
+        <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 transition-all duration-150 hover:border-[#2E2E36]">
+          <div class="flex items-center justify-between gap-1">
+            <p class="text-xs text-[#8E8E93]">Promedio pasos ({range}d)</p>
+            {recordsAndDeltas.stepsDeltaPct !== null && (
+              <span
+                class={`rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${
+                  recordsAndDeltas.stepsDeltaPct >= 0
+                    ? 'bg-emerald-500/15 text-emerald-400'
+                    : 'bg-red-500/15 text-red-400'
+                }`}
+              >
+                {recordsAndDeltas.stepsDeltaPct >= 0 ? '+' : ''}
+                {recordsAndDeltas.stepsDeltaPct}% vs sem. pas.
+              </span>
+            )}
+          </div>
+          <p class="mt-1 text-2xl font-semibold tabular-nums text-white">
             {avgSteps.toLocaleString('es-AR')}
           </p>
-          <p class="mt-1 text-[11px] text-[#8E8E93]">
-            Distancia hoy:{' '}
+          <p class="mt-1 text-[11px] tabular-nums text-[#8E8E93]">
+            Récord: {recordsAndDeltas.maxSteps.toLocaleString('es-AR')} · Hoy:{' '}
             {latest?.distanceMeters
               ? `${(latest.distanceMeters / 1000).toFixed(2)} km`
               : '—'}
           </p>
         </div>
-        <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4">
-          <p class="text-xs text-[#8E8E93]">Promedio sueño ({range}d)</p>
-          <p class="mt-1 text-2xl font-semibold text-white">
+        <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 transition-all duration-150 hover:border-[#2E2E36]">
+          <div class="flex items-center justify-between gap-1">
+            <p class="text-xs text-[#8E8E93]">Promedio sueño ({range}d)</p>
+            {recordsAndDeltas.sleepDeltaPct !== null && (
+              <span
+                class={`rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${
+                  recordsAndDeltas.sleepDeltaPct >= 0
+                    ? 'bg-emerald-500/15 text-emerald-400'
+                    : 'bg-red-500/15 text-red-400'
+                }`}
+              >
+                {recordsAndDeltas.sleepDeltaPct >= 0 ? '+' : ''}
+                {recordsAndDeltas.sleepDeltaPct}% vs sem. pas.
+              </span>
+            )}
+          </div>
+          <p class="mt-1 text-2xl font-semibold tabular-nums text-white">
             {avgSleep ? formatMinutesAsHours(avgSleep) : '—'}
           </p>
-          <p class="mt-1 text-[11px] text-[#8E8E93]">
-            Último: {latest?.sleepTotalMinutes ? formatMinutesAsHours(latest.sleepTotalMinutes) : '—'}
+          <p class="mt-1 text-[11px] tabular-nums text-[#8E8E93]">
+            Récord:{' '}
+            {recordsAndDeltas.maxSleep
+              ? formatMinutesAsHours(recordsAndDeltas.maxSleep)
+              : '—'}{' '}
+            · Últ:{' '}
+            {latest?.sleepTotalMinutes
+              ? formatMinutesAsHours(latest.sleepTotalMinutes)
+              : '—'}
           </p>
         </div>
-        <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4">
+        <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 transition-all duration-150 hover:border-[#2E2E36]">
           <p class="text-xs text-[#8E8E93]">FC Promedio / Reposo</p>
-          <p class="mt-1 text-2xl font-semibold text-white">
+          <p class="mt-1 text-2xl font-semibold tabular-nums text-white">
             {latest?.hrAvg ? `${Math.round(latest.hrAvg)} bpm` : '—'}
           </p>
-          <p class="mt-1 text-[11px] text-[#8E8E93]">
+          <p class="mt-1 text-[11px] tabular-nums text-[#8E8E93]">
             Mín {latest?.hrMin ?? '—'} · Máx {latest?.hrMax ?? '—'} · Rep {latest?.hrResting ?? '—'}
           </p>
         </div>
-        <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4">
+        <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 transition-all duration-150 hover:border-[#2E2E36]">
           <p class="text-xs text-[#8E8E93]">SpO2 / Calorías</p>
-          <p class="mt-1 text-2xl font-semibold text-white">
+          <p class="mt-1 text-2xl font-semibold tabular-nums text-white">
             {latest?.spo2Avg ? `${latest.spo2Avg.toFixed(1)}%` : '—'}
           </p>
-          <p class="mt-1 text-[11px] text-[#8E8E93]">
+          <p class="mt-1 text-[11px] tabular-nums text-[#8E8E93]">
             Activas: {latest?.activeCalories ? `${Math.round(latest.activeCalories)} kcal` : '—'}
           </p>
         </div>
@@ -227,8 +306,15 @@ export function HealthView() {
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Sleep Phases Stacked Bar SVG */}
           <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4">
-            <div class="mb-3 flex items-center justify-between">
-              <h2 class="text-sm font-medium text-white">Sueño & Fases</h2>
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-medium text-white">Sueño & Fases</h2>
+                <p class="text-[11px] tabular-nums text-[#0A84FF] min-h-[16px]">
+                  {hoveredSleep
+                    ? `${hoveredSleep.date}: ${formatMinutesAsHours(hoveredSleep.sleepTotalMinutes)} (Prof ${hoveredSleep.sleepDeepMinutes ?? 0}m · REM ${hoveredSleep.sleepRemMinutes ?? 0}m)`
+                    : 'Pasá el mouse o tocá una barra'}
+                </p>
+              </div>
               <div class="flex items-center gap-2.5 text-[10px] text-[#8E8E93]">
                 <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-xs bg-[#0A84FF]" />Prof</span>
                 <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-xs bg-[#38BDF8]" />Lig</span>
@@ -237,9 +323,18 @@ export function HealthView() {
               </div>
             </div>
             {summaries.length === 0 ? (
-              <p class="py-12 text-center text-xs text-[#8E8E93]">Sin registros de sueño.</p>
+              <div class="flex flex-col items-center py-8 text-center">
+                <p class="text-xs text-[#8E8E93]">Sin registros de sueño en este rango.</p>
+                <button
+                  type="button"
+                  onClick={() => setManualOpen(true)}
+                  class="mt-2 rounded-lg bg-[#0A84FF] px-3 py-1 text-xs font-medium text-white"
+                >
+                  Cargar sueño
+                </button>
+              </div>
             ) : (
-              <svg viewBox="0 0 420 160" class="w-full h-44">
+              <svg viewBox="0 0 420 160" class="w-full h-44" onMouseLeave={() => setHoveredSleep(null)}>
                 <line x1="0" y1="140" x2="420" y2="140" stroke="#1F1F24" />
                 {summaries.map((s, idx) => {
                   const total = s.sleepTotalMinutes ?? 0;
@@ -261,15 +356,23 @@ export function HealthView() {
                   const hAwake = scale(awake);
 
                   let yCursor = 140;
+                  const isActive = hoveredSleep?.date === s.date;
                   return (
-                    <g key={s.date}>
+                    <g
+                      key={s.date}
+                      class="cursor-pointer"
+                      opacity={hoveredSleep && !isActive ? 0.55 : 1}
+                      onMouseEnter={() => setHoveredSleep(s)}
+                      onClick={() => setHoveredSleep(s)}
+                    >
+                      <rect x={x} y={10} width={colW} height={130} fill="transparent" />
                       {hDeep > 0 && (
                         <rect
                           x={x}
                           y={(yCursor -= hDeep)}
                           width={colW}
                           height={hDeep}
-                          fill="#0A84FF"
+                          fill="var(--accent)"
                           rx={1}
                         />
                       )}
@@ -303,7 +406,6 @@ export function HealthView() {
                           rx={1}
                         />
                       )}
-                      <title>{`${s.date}: ${formatMinutesAsHours(total)}`}</title>
                     </g>
                   );
                 })}
@@ -313,14 +415,30 @@ export function HealthView() {
 
           {/* Steps Bar Chart SVG */}
           <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4">
-            <div class="mb-3 flex items-center justify-between">
-              <h2 class="text-sm font-medium text-white">Pasos diarios</h2>
-              <span class="text-[11px] text-[#8E8E93]">Meta: 10,000</span>
+            <div class="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-medium text-white">Pasos diarios</h2>
+                <p class="text-[11px] tabular-nums text-[#0A84FF] min-h-[16px]">
+                  {hoveredSteps
+                    ? `${hoveredSteps.date}: ${(hoveredSteps.steps ?? 0).toLocaleString('es-AR')} pasos`
+                    : 'Meta diaria: 10,000'}
+                </p>
+              </div>
+              <span class="text-[11px] tabular-nums text-[#8E8E93]">10k</span>
             </div>
             {summaries.length === 0 ? (
-              <p class="py-12 text-center text-xs text-[#8E8E93]">Sin registros de pasos.</p>
+              <div class="flex flex-col items-center py-8 text-center">
+                <p class="text-xs text-[#8E8E93]">Sin registros de pasos.</p>
+                <button
+                  type="button"
+                  onClick={() => setManualOpen(true)}
+                  class="mt-2 rounded-lg bg-[#0A84FF] px-3 py-1 text-xs font-medium text-white"
+                >
+                  Cargar pasos
+                </button>
+              </div>
             ) : (
-              <svg viewBox="0 0 420 160" class="w-full h-44">
+              <svg viewBox="0 0 420 160" class="w-full h-44" onMouseLeave={() => setHoveredSteps(null)}>
                 <line x1="0" y1="140" x2="420" y2="140" stroke="#1F1F24" />
                 {(() => {
                   const maxSteps = Math.max(
@@ -335,7 +453,7 @@ export function HealthView() {
                         y1={targetY}
                         x2="420"
                         y2={targetY}
-                        stroke="#0A84FF"
+                        stroke="var(--accent)"
                         stroke-opacity="0.35"
                         stroke-dasharray="4 4"
                       />
@@ -348,18 +466,25 @@ export function HealthView() {
                         );
                         const stepX = 410 / Math.max(1, summaries.length);
                         const x = 5 + idx * stepX;
+                        const isActive = hoveredSteps?.date === s.date;
                         return (
-                          <rect
+                          <g
                             key={s.date}
-                            x={x}
-                            y={140 - h}
-                            width={colW}
-                            height={Math.max(1, h)}
-                            rx={1.5}
-                            fill={steps >= 10000 ? '#10B981' : '#0A84FF'}
+                            class="cursor-pointer"
+                            opacity={hoveredSteps && !isActive ? 0.5 : 1}
+                            onMouseEnter={() => setHoveredSteps(s)}
+                            onClick={() => setHoveredSteps(s)}
                           >
-                            <title>{`${s.date}: ${steps.toLocaleString('es-AR')} pasos`}</title>
-                          </rect>
+                            <rect x={x} y={10} width={colW} height={130} fill="transparent" />
+                            <rect
+                              x={x}
+                              y={140 - h}
+                              width={colW}
+                              height={Math.max(1, h)}
+                              rx={1.5}
+                              fill={steps >= 10000 ? '#10B981' : 'var(--accent)'}
+                            />
+                          </g>
                         );
                       })}
                     </>
@@ -371,14 +496,21 @@ export function HealthView() {
 
           {/* Heart Rate Trend SVG */}
           <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4">
-            <div class="mb-3 flex items-center justify-between">
-              <h2 class="text-sm font-medium text-white">Ritmo Cardíaco (Prom / Reposo)</h2>
+            <div class="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-medium text-white">Ritmo Cardíaco (Prom / Reposo)</h2>
+                <p class="text-[11px] tabular-nums text-[#0A84FF] min-h-[16px]">
+                  {hoveredHr
+                    ? `${hoveredHr.date}: Prom ${hoveredHr.hrAvg ? Math.round(hoveredHr.hrAvg) : '—'} · Rep ${hoveredHr.hrResting ?? '—'} bpm`
+                    : 'Tocá o pasá sobre los puntos'}
+                </p>
+              </div>
               <span class="text-[11px] text-[#8E8E93]">bpm</span>
             </div>
             {summaries.filter((s) => s.hrAvg != null || s.hrResting != null).length === 0 ? (
               <p class="py-12 text-center text-xs text-[#8E8E93]">Sin datos cardíacos.</p>
             ) : (
-              <svg viewBox="0 0 420 160" class="w-full h-44">
+              <svg viewBox="0 0 420 160" class="w-full h-44" onMouseLeave={() => setHoveredHr(null)}>
                 <line x1="0" y1="140" x2="420" y2="140" stroke="#1F1F24" />
                 {(() => {
                   const hrPoints = summaries.filter(
@@ -405,11 +537,27 @@ export function HealthView() {
                         <path
                           d={restPath}
                           fill="none"
-                          stroke="#0A84FF"
+                          stroke="var(--accent)"
                           stroke-width="2"
                           stroke-dasharray="3 3"
                         />
                       )}
+                      {hrPoints.map((s, i) => {
+                        const cx = 10 + i * stepX;
+                        const cy = toY(s.hrAvg ?? s.hrResting ?? 70);
+                        return (
+                          <circle
+                            key={s.date}
+                            cx={cx}
+                            cy={cy}
+                            r={hoveredHr?.date === s.date ? 5 : 3.5}
+                            fill="#EF4444"
+                            class="cursor-pointer"
+                            onMouseEnter={() => setHoveredHr(s)}
+                            onClick={() => setHoveredHr(s)}
+                          />
+                        );
+                      })}
                     </>
                   );
                 })()}
@@ -419,25 +567,39 @@ export function HealthView() {
 
           {/* Mood / Energy vs Sleep Correlation */}
           <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4">
-            <div class="mb-3 flex items-center justify-between">
-              <h2 class="text-sm font-medium text-white">Correlación Sueño vs Energía</h2>
-              <span class="text-[11px] text-[#8E8E93]">Horas vs 1–5</span>
+            <div class="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-medium text-white">Correlación Sueño vs Energía</h2>
+                <p class="text-[11px] tabular-nums text-[#0A84FF] min-h-[16px]">
+                  {hoveredCorr
+                    ? `${hoveredCorr.date}: ${hoveredCorr.sleepHours}h sueño · Energía ${hoveredCorr.energy}/5 · Ánimo ${hoveredCorr.mood}/5`
+                    : 'Horas vs 1–5'}
+                </p>
+              </div>
             </div>
             {moodSleepPairs.length === 0 ? (
               <p class="py-12 text-center text-xs text-[#8E8E93]">
                 Registrá tu Energía/Ánimo en Hoy para ver la correlación con el sueño.
               </p>
             ) : (
-              <svg viewBox="0 0 420 160" class="w-full h-44">
+              <svg viewBox="0 0 420 160" class="w-full h-44" onMouseLeave={() => setHoveredCorr(null)}>
                 <line x1="25" y1="140" x2="410" y2="140" stroke="#1F1F24" />
                 <line x1="25" y1="15" x2="25" y2="140" stroke="#1F1F24" />
                 {moodSleepPairs.map((p) => {
                   const cx = 30 + Math.min(10, Math.max(3, p.sleepHours)) * 36;
                   const cy = 140 - ((p.energy - 1) / 4) * 115;
                   return (
-                    <circle key={p.date} cx={cx} cy={cy} r="5" fill="#0A84FF" fill-opacity="0.8">
-                      <title>{`${p.date}: ${p.sleepHours}h sueño · Energía ${p.energy}/5 · Ánimo ${p.mood}/5`}</title>
-                    </circle>
+                    <circle
+                      key={p.date}
+                      cx={cx}
+                      cy={cy}
+                      r={hoveredCorr?.date === p.date ? 7 : 5}
+                      fill="var(--accent)"
+                      fill-opacity="0.85"
+                      class="cursor-pointer"
+                      onMouseEnter={() => setHoveredCorr(p)}
+                      onClick={() => setHoveredCorr(p)}
+                    />
                   );
                 })}
               </svg>

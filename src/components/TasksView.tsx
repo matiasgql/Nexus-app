@@ -25,6 +25,8 @@ export function TasksView() {
   const [view, setView] = useState<ViewMode>('tabla');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
   const [drawerTaskId, setDrawerTaskId] = useState<string | null>(null);
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null);
 
   // New task state
   const [newTitle, setNewTitle] = useState('');
@@ -376,41 +378,68 @@ export function TasksView() {
         </div>
       </div>
 
-      {/* Projects Filter Bar */}
-      <div class="flex flex-wrap items-center gap-2">
+      {/* Project Cards Bar */}
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
         <button
           type="button"
           onClick={() => setSelectedProjectId('all')}
-          class={`rounded-full border px-3 py-1 text-xs transition ${
+          class={`rounded-2xl border p-3 text-left transition-all duration-150 ${
             selectedProjectId === 'all'
-              ? 'border-[#0A84FF] bg-[#0A84FF]/15 text-white'
-              : 'border-[#1F1F24] bg-[#0D0D0F] text-[#8E8E93] hover:text-white'
+              ? 'border-[#0A84FF] bg-[#0A84FF]/10'
+              : 'border-[#1F1F24] bg-[#0D0D0F] hover:border-[#2E2E36]'
           }`}
         >
-          Todos
+          <p class="text-xs font-medium text-white">Todos los proyectos</p>
+          <p class="mt-1 text-[11px] tabular-nums text-[#8E8E93]">
+            {tasks.filter((t) => t.status === 'completado').length}/{tasks.length} hechas
+          </p>
         </button>
-        {projects.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => setSelectedProjectId(p.id)}
-            class={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition ${
-              selectedProjectId === p.id
-                ? 'border-[#0A84FF] bg-[#0A84FF]/15 text-white'
-                : 'border-[#1F1F24] bg-[#0D0D0F] text-[#8E8E93] hover:text-white'
-            }`}
-          >
-            <span class="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
-            <span>{p.name}</span>
-          </button>
-        ))}
+
+        {projects.map((p) => {
+          const pTasks = tasks.filter((t) => t.projectId === p.id);
+          const pDone = pTasks.filter((t) => t.status === 'completado').length;
+          const pPct = pTasks.length > 0 ? Math.round((pDone / pTasks.length) * 100) : 0;
+          const active = selectedProjectId === p.id;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setSelectedProjectId(active ? 'all' : p.id)}
+              class={`rounded-2xl border p-3 text-left transition-all duration-150 ${
+                active
+                  ? 'border-[#0A84FF] bg-[#0A84FF]/10'
+                  : 'border-[#1F1F24] bg-[#0D0D0F] hover:border-[#2E2E36]'
+              }`}
+            >
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="flex items-center gap-1.5 truncate text-xs font-medium text-white">
+                  <span
+                    class="h-2 w-2 rounded-full shrink-0"
+                    style={{ backgroundColor: p.color }}
+                  />
+                  <span class="truncate">{p.name}</span>
+                </span>
+                <span class="text-[10px] tabular-nums text-[#8E8E93]">
+                  {pDone}/{pTasks.length}
+                </span>
+              </div>
+              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#1F1F24]">
+                <div
+                  class="h-full rounded-full transition-all duration-300"
+                  style={{ width: `${pPct}%`, backgroundColor: p.color }}
+                />
+              </div>
+            </button>
+          );
+        })}
+
         <button
           type="button"
           onClick={() => setShowNewProject((s) => !s)}
-          class="inline-flex items-center gap-1 rounded-full border border-dashed border-[#2A2A32] px-3 py-1 text-xs text-[#8E8E93] hover:border-[#0A84FF] hover:text-white"
+          class="flex items-center justify-center gap-1.5 rounded-2xl border border-dashed border-[#2A2A32] bg-black/40 p-3 text-xs text-[#8E8E93] hover:border-[#0A84FF] hover:text-white transition-all duration-150"
         >
-          <IconPlus className="h-3 w-3" />
-          <span>Proyecto</span>
+          <IconPlus className="h-3.5 w-3.5" />
+          <span>Nuevo Proyecto</span>
         </button>
       </div>
 
@@ -512,67 +541,115 @@ export function TasksView() {
             ] as [TaskStatus, string][]
           ).map(([statusKey, colLabel]) => {
             const colTasks = filteredTasks.filter((t) => t.status === statusKey);
+            const isOver = dragOverCol === statusKey;
             return (
               <div
                 key={statusKey}
-                class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-3.5 space-y-2.5"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOverCol(statusKey);
+                }}
+                onDragLeave={() => setDragOverCol((c) => (c === statusKey ? null : c))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOverCol(null);
+                  const droppedId =
+                    e.dataTransfer?.getData('text/plain') || draggedTaskId;
+                  if (droppedId) {
+                    patchTask(droppedId, { status: statusKey });
+                  }
+                  setDraggedTaskId(null);
+                }}
+                class={`min-h-[260px] rounded-2xl border p-3.5 space-y-2.5 transition-all duration-150 ${
+                  isOver
+                    ? 'border-[#0A84FF] bg-[#0A84FF]/10'
+                    : 'border-[#1F1F24] bg-[#0D0D0F]'
+                }`}
               >
                 <div class="flex items-center justify-between px-1">
                   <span class="text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
                     {colLabel}
                   </span>
-                  <span class="rounded-full bg-[#121215] px-2 py-0.5 text-[11px] text-[#8E8E93]">
+                  <span class="rounded-full bg-[#121215] px-2 py-0.5 text-[11px] tabular-nums text-[#8E8E93]">
                     {colTasks.length}
                   </span>
                 </div>
-                {colTasks.map((t) => (
-                  <div
-                    key={t.id}
-                    class="rounded-xl border border-[#1F1F24] bg-black p-3 space-y-2"
-                  >
-                    <div class="flex items-start justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setDrawerTaskId(t.id)}
-                        class="text-left text-sm font-medium text-white hover:text-[#0A84FF]"
-                      >
-                        {t.title}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          patchTask(t.id, { priority: nextPriority(t.priority) })
-                        }
-                        class={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] capitalize ${priorityPillClass(
-                          t.priority
-                        )}`}
-                      >
-                        {t.priority}
-                      </button>
+                {colTasks.map((t) => {
+                  const subDone = t.subtasks.filter((s) => s.completed).length;
+                  const proj = t.projectId ? projectMap.get(t.projectId) : null;
+                  return (
+                    <div
+                      key={t.id}
+                      draggable
+                      onDragStart={(e) => {
+                        setDraggedTaskId(t.id);
+                        e.dataTransfer?.setData('text/plain', t.id);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedTaskId(null);
+                        setDragOverCol(null);
+                      }}
+                      class="cursor-grab active:cursor-grabbing rounded-xl border border-[#1F1F24] bg-black p-3 space-y-2 transition-all duration-150 hover:border-[#2E2E36]"
+                    >
+                      <div class="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setDrawerTaskId(t.id)}
+                          class="text-left text-sm font-medium text-white hover:text-[#0A84FF]"
+                        >
+                          {t.title}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            patchTask(t.id, { priority: nextPriority(t.priority) })
+                          }
+                          class={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] capitalize ${priorityPillClass(
+                            t.priority
+                          )}`}
+                        >
+                          {t.priority}
+                        </button>
+                      </div>
+                      {t.goalTarget && t.goalTarget > 0 && (
+                        <div class="pt-1">{renderProgressCell(t)}</div>
+                      )}
+                      <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="rounded-md border border-[#1F1F24] bg-[#0D0D0F] px-1.5 py-0.5 text-[10px] tabular-nums text-[#8E8E93]">
+                            {t.dueDate || 'Sin fecha'}
+                          </span>
+                          {t.subtasks.length > 0 && (
+                            <span class="rounded-md border border-[#1F1F24] bg-[#0D0D0F] px-1.5 py-0.5 text-[10px] tabular-nums text-[#8E8E93]">
+                              ✓ {subDone}/{t.subtasks.length}
+                            </span>
+                          )}
+                          {proj && (
+                            <span
+                              class="rounded-md border px-1.5 py-0.5 text-[10px] text-[#8E8E93]"
+                              style={{ borderColor: `${proj.color}50` }}
+                            >
+                              {proj.name}
+                            </span>
+                          )}
+                        </div>
+                        <select
+                          value={t.status}
+                          onChange={(e) =>
+                            patchTask(t.id, {
+                              status: (e.target as HTMLSelectElement).value,
+                            })
+                          }
+                          class="rounded-lg border border-[#1F1F24] bg-[#0D0D0F] px-2 py-0.5 text-[11px] text-[#8E8E93]"
+                        >
+                          <option value="incompleto">Incompleto</option>
+                          <option value="en_progreso">En progreso</option>
+                          <option value="completado">Completado</option>
+                        </select>
+                      </div>
                     </div>
-                    {t.goalTarget && t.goalTarget > 0 && (
-                      <div class="pt-1">{renderProgressCell(t)}</div>
-                    )}
-                    <div class="flex items-center justify-between pt-1">
-                      <span class="text-[11px] text-[#8E8E93]">
-                        {t.dueDate || 'Sin fecha'}
-                      </span>
-                      <select
-                        value={t.status}
-                        onChange={(e) =>
-                          patchTask(t.id, {
-                            status: (e.target as HTMLSelectElement).value,
-                          })
-                        }
-                        class="rounded-lg border border-[#1F1F24] bg-[#0D0D0F] px-2 py-0.5 text-[11px] text-[#8E8E93]"
-                      >
-                        <option value="incompleto">Incompleto</option>
-                        <option value="en_progreso">En progreso</option>
-                        <option value="completado">Completado</option>
-                      </select>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             );
           })}

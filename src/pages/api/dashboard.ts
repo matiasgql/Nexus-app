@@ -1,10 +1,15 @@
 import type { APIRoute } from 'astro';
-import { and, asc, desc, eq, gte, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
 import {
+  financeAccounts,
+  financeRecurring,
+  financeTransactions,
   habitLogs,
   habits,
   healthDailySummaries,
   moodLogs,
+  notes,
+  projects,
   tasks,
   timeBlocks,
 } from '../../db/schema';
@@ -19,17 +24,27 @@ export const GET: APIRoute = async ({ locals, url }) => {
     : undefined;
   const today = todayIsoDate(Number.isFinite(tzOffset) ? tzOffset : undefined);
   const yearAgo = addDaysIso(today, -365);
+  const thirtyDaysAgo = addDaysIso(today, -30);
   const todayStartIso = `${today}T00:00:00`;
   const todayEndIso = `${today}T23:59:59`;
+  const monthPrefix = today.slice(0, 7);
+  const fiveDaysOut = addDaysIso(today, 5);
+  const scratchpadTitle = `Scratchpad · ${today}`;
 
   const [
     todayHealthRows,
     latestHealthRows,
+    recentHealthRows,
     moodRows,
-    focusTasks,
+    allTasks,
+    activeProjects,
     activeHabits,
     habitLogRows,
     todayBlocks,
+    monthFinanceTxs,
+    financeAccs,
+    dueRecurring,
+    scratchpadRows,
   ] = await Promise.all([
     locals.db
       .select()
@@ -44,6 +59,10 @@ export const GET: APIRoute = async ({ locals, url }) => {
       .limit(1),
     locals.db
       .select()
+      .from(healthDailySummaries)
+      .where(and(eq(healthDailySummaries.userId, userId), gte(healthDailySummaries.date, thirtyDaysAgo))),
+    locals.db
+      .select()
       .from(moodLogs)
       .where(eq(moodLogs.userId, userId))
       .orderBy(desc(moodLogs.timestamp))
@@ -51,8 +70,12 @@ export const GET: APIRoute = async ({ locals, url }) => {
     locals.db
       .select()
       .from(tasks)
-      .where(and(eq(tasks.userId, userId), ne(tasks.status, 'completado')))
+      .where(eq(tasks.userId, userId))
       .orderBy(asc(tasks.dueDate), desc(tasks.createdAt)),
+    locals.db
+      .select()
+      .from(projects)
+      .where(and(eq(projects.userId, userId), eq(projects.status, 'active'))),
     locals.db
       .select()
       .from(habits)
@@ -73,12 +96,55 @@ export const GET: APIRoute = async ({ locals, url }) => {
         )
       )
       .orderBy(asc(timeBlocks.startTime)),
+    locals.db
+      .select()
+      .from(financeTransactions)
+      .where(
+        and(
+          eq(financeTransactions.userId, userId),
+          gte(financeTransactions.date, `${monthPrefix}-01`),
+          lte(financeTransactions.date, `${monthPrefix}-31`)
+        )
+      ),
+    locals.db
+      .select()
+      .from(financeAccounts)
+      .where(eq(financeAccounts.userId, userId)),
+    locals.db
+      .select()
+      .from(financeRecurring)
+      .where(
+        and(
+          eq(financeRecurring.userId, userId),
+          eq(financeRecurring.active, true),
+          lte(financeRecurring.nextDueDate, fiveDaysOut)
+        )
+      )
+      .orderBy(asc(financeRecurring.nextDueDate)),
+    locals.db
+      .select()
+      .from(notes)
+      .where(and(eq(notes.userId, userId), eq(notes.title, scratchpadTitle)))
+      .limit(1),
   ]);
 
-  // Focus tasks: due today/overdue OR priority === 'alta'
-  const filteredFocusTasks = focusTasks
-    .filter((t) => t.priority === 'alta' || (t.dueDate !== null && t.dueDate <= today))
-    .slice(0, 10);
+  let finIncome = 0;
+  let finExpense = 0;
+  for (const tx of monthFinanceTxs) {
+    if (tx.type === 'income') finIncome += tx.amount;
+    else if (tx.type === 'expense') finExpense += tx.amount;
+  }
+  const primaryCurrency = financeAccs[0]?.currency ?? 'ARS';
+
+  // Focus tasks: due today/overdue OR priority === 'alta' (including completed today for score calculation)
+  const focusTasks = allTasks
+    .filter((t) => {
+      const isFocus = t.priority === 'alta' || (t.dueDate !== null && t.dueDate <= today);
+      if (!isFocus) return false;
+      if (t.status !== 'completado') return true;
+      return Boolean(t.completedAt && t.completedAt.startsWith(today));
+    })
+    .slice(0, 14);
 
   const logsByHabit = new Map<string, typeof habitLogRows>();
   for (const l of habitLogRows) {
@@ -100,6 +166,57 @@ export const GET: APIRoute = async ({ locals, url }) => {
     };
   });
 
+  // Compute Daily Score (0-100%) and Global Streak (consecutive days >= 70%)
+  const healthByDate = new Map(recentHealthRows.map((r) => [r.date, r]));
+  const scoreForDate = (dateStr: string): number => {
+    // 40% habits
+    let habitScore = 0;
+    if (activeHabits.length > 0) {
+      const doneCount = activeHabits.filter((h) =>
+        (logsByHabit.get(h.id) ?? []).some((l) => l.date === dateStr && l.completed)
+      ).length;
+      habitScore = (doneCount / activeHabits.length) * 40;
+    } else {
+      habitScore = 40;
+    }
+
+    // 40% tasks due/completed on dateStr
+    const relevantTasks = allTasks.filter(
+      (t) => t.dueDate === dateStr || (t.completedAt && t.completedAt.startsWith(dateStr))
+    );
+    let taskScore = 0;
+    if (relevantTasks.length > 0) {
+      const doneTasks = relevantTasks.filter((t) => t.status === 'completado').length;
+      taskScore = (doneTasks / relevantTasks.length) * 40;
+    } else if (dateStr === today) {
+      const focusDone = focusTasks.filter((t) => t.status === 'completado').length;
+      taskScore = focusTasks.length > 0 ? (focusDone / focusTasks.length) * 40 : 40;
+    }
+
+    // 20% health (steps vs 10k & sleep vs 8h)
+    const hRow = healthByDate.get(dateStr);
+    let healthScore = 0;
+    if (hRow) {
+      const stepsPct = Math.min(1, (hRow.steps ?? 0) / 10000);
+      const sleepPct = Math.min(1, (hRow.sleepTotalMinutes ?? 0) / 480);
+      healthScore = ((stepsPct + sleepPct) / 2) * 20;
+    }
+
+    return Math.round(habitScore + taskScore + healthScore);
+  };
+
+  const dailyScore = scoreForDate(today);
+  let globalStreak = 0;
+  let cursor = dailyScore >= 70 ? today : addDaysIso(today, -1);
+  for (let i = 0; i < 30; i++) {
+    if (scoreForDate(cursor) >= 70) {
+      globalStreak++;
+      cursor = addDaysIso(cursor, -1);
+    } else {
+      break;
+    }
+  }
+
   return json({
     today,
     user: {
@@ -108,11 +225,23 @@ export const GET: APIRoute = async ({ locals, url }) => {
       email: locals.user.email,
       role: locals.user.role,
     },
+    dailyScore,
+    globalStreak,
     healthToday: todayHealthRows[0] ?? null,
     latestHealth: latestHealthRows[0] ?? null,
     latestMood: moodRows[0] ?? null,
-    focusTasks: filteredFocusTasks,
+    focusTasks,
+    projects: activeProjects,
     habitsToday,
     todayBlocks,
+    financeMonth: {
+      month: monthPrefix,
+      income: +finIncome.toFixed(2),
+      expense: +finExpense.toFixed(2),
+      net: +(finIncome - finExpense).toFixed(2),
+      currency: primaryCurrency,
+    },
+    upcomingRecurring: dueRecurring,
+    scratchpadNote: scratchpadRows[0] ?? null,
   });
 };

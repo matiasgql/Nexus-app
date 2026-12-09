@@ -11,5 +11,7 @@ const user = Astro.locals.user!;
     userName={user.name}
     userEmail={user.email}
     userRole={user.role}
+    initialThemeMode={user.themeMode}
+    initialAccentColor={user.accentColor}
   />
 </AppLayout>

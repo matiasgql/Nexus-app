@@ -8,6 +8,27 @@
       "when": 1796837656282,
       "tag": "0000_solid_norrin_radd",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796839501167,
+      "tag": "0001_flippant_dorian_gray",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796853840956,
+      "tag": "0002_daily_machine_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796855518911,
+      "tag": "0003_jazzy_thor",
+      "breakpoints": true
     }
   ]
 }

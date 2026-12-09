@@ -242,7 +242,7 @@ export function HabitsView() {
           <h2 class="text-sm font-medium text-white">Consistencia Global (365 días)</h2>
           <span class="text-xs text-[#8E8E93]">{habits.length} hábitos activos</span>
         </div>
-        <HabitHeatmap completedMap={globalMap} color="#0A84FF" today={today} />
+        <HabitHeatmap completedMap={globalMap} color="var(--accent)" today={today} />
       </div>
 
       {/* Individual Habits */}

@@ -27,8 +27,8 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
       - name: Install JS dependencies
         run: bun install --frozen-lockfile
@@ -63,12 +63,12 @@ jobs:
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: nexus-os-debug-apk
+          name: nexus-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
 
       - name: Upload Release APK artifact
         if: env.ANDROID_KEYSTORE_BASE64 != ''
         uses: actions/upload-artifact@v4
         with:
-          name: nexus-os-release-apk
+          name: nexus-release-apk
           path: android/app/build/outputs/apk/release/*.apk

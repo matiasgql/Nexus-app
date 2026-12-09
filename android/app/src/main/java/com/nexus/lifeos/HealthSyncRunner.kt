@@ -14,6 +14,7 @@ import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -152,13 +153,26 @@ object HealthSyncRunner {
             return buckets.getOrPut(d) { DailyBucket() }
         }
 
-        // 1. Steps
+        // 1. Steps (deduplicated per local day via StepsRecord.COUNT_TOTAL)
         if (granted.contains(HealthPermission.getReadPermission(StepsRecord::class))) {
-            val res = client.readRecords(ReadRecordsRequest(StepsRecord::class, range))
-            for (r in res.records) {
-                val b = bucketFor(r.endTime)
-                b.steps += r.count
-                b.hasSteps = true
+            val todayLocal = LocalDate.now(zone)
+            var d = startDate
+            while (!d.isAfter(todayLocal)) {
+                val dayStart = d.atStartOfDay(zone).toInstant()
+                val dayEnd = if (d == todayLocal) endTime else d.plusDays(1).atStartOfDay(zone).toInstant()
+                val agg = client.aggregate(
+                    AggregateRequest(
+                        metrics = setOf(StepsRecord.COUNT_TOTAL),
+                        timeRangeFilter = TimeRangeFilter.between(dayStart, dayEnd)
+                    )
+                )
+                val totalSteps = agg[StepsRecord.COUNT_TOTAL]
+                if (totalSteps != null && totalSteps > 0L) {
+                    val b = buckets.getOrPut(d.format(dateFmt)) { DailyBucket() }
+                    b.steps = totalSteps
+                    b.hasSteps = true
+                }
+                d = d.plusDays(1)
             }
         }
 

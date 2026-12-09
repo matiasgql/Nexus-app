@@ -99,3 +99,12 @@ export function IconSync({ className = 'w-4 h-4' }: IconProps): JSX.Element {
     </svg>
   );
 }
+
+export function IconFinance({ className = 'w-5 h-5' }: IconProps): JSX.Element {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <path d="M2 10h20M16 14h2" />
+    </svg>
+  );
+}

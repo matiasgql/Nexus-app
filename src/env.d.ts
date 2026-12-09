@@ -18,6 +18,8 @@ export interface SessionUser {
   emailVerified: boolean;
   image?: string | null;
   role: 'admin' | 'user';
+  themeMode: 'system' | 'dark' | 'light';
+  accentColor: string;
   createdAt: Date;
   updatedAt: Date;
 }

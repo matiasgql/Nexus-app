@@ -8,12 +8,19 @@ import {
   runNativeHealthSyncNow,
   type HealthAvailabilityResult,
 } from '../lib/native-health';
+import {
+  applyThemeToDocument,
+  THEME_PRESETS,
+  type ThemeMode,
+} from '../lib/theme';
 import { IconPlus, IconSync, IconTrash } from './Icons';
 
 interface Props {
   userName: string;
   userEmail: string;
   userRole: 'admin' | 'user';
+  initialThemeMode: ThemeMode;
+  initialAccentColor: string;
 }
 
 interface ApiKeyRow {
@@ -41,7 +48,18 @@ interface UserRow {
   createdAt: string;
 }
 
-export function SettingsView({ userName, userEmail, userRole }: Props) {
+export function SettingsView({
+  userName,
+  userEmail,
+  userRole,
+  initialThemeMode,
+  initialAccentColor,
+}: Props) {
+  const [themeMode, setThemeMode] = useState<ThemeMode>(initialThemeMode);
+  const [accentColor, setAccentColor] = useState<string>(initialAccentColor);
+  const [accentHexInput, setAccentHexInput] = useState<string>(initialAccentColor);
+  const [themeSavedMsg, setThemeSavedMsg] = useState('');
+
   const [apiKeys, setApiKeys] = useState<ApiKeyRow[]>([]);
   const [newKeyLabel, setNewKeyLabel] = useState('Android Health Connect');
   const [createdKeySecret, setCreatedKeySecret] = useState('');
@@ -81,6 +99,21 @@ export function SettingsView({ userName, userEmail, userRole }: Props) {
     getHealthBridgeStatus().then(setHealthStatus);
     loadSettings();
   }, [loadSettings]);
+
+  const saveAppearance = async (nextMode: ThemeMode, nextAccent: string) => {
+    setThemeMode(nextMode);
+    setAccentColor(nextAccent);
+    setAccentHexInput(nextAccent);
+    applyThemeToDocument(nextMode, nextAccent);
+    setThemeSavedMsg('Guardando...');
+    const res = await fetch('/api/settings/appearance', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ themeMode: nextMode, accentColor: nextAccent }),
+    });
+    setThemeSavedMsg(res.ok ? 'Guardado' : 'Error');
+    setTimeout(() => setThemeSavedMsg(''), 1500);
+  };
 
   const logout = async () => {
     await fetch('/api/auth/sign-out', { method: 'POST' });
@@ -177,11 +210,11 @@ export function SettingsView({ userName, userEmail, userRole }: Props) {
       });
       const d = (await res.json()) as {
         error?: string;
-        imported?: { tasks: number; projects: number; notes: number };
+        imported?: { tasks: number; projects: number; notes: number; finance?: number };
       };
       if (!res.ok) throw new Error(d.error || 'Error importando');
       setImportMsg(
-        `Importado: ${d.imported?.tasks ?? 0} tareas, ${d.imported?.projects ?? 0} proyectos, ${d.imported?.notes ?? 0} notas.`
+        `Importado: ${d.imported?.tasks ?? 0} tareas, ${d.imported?.projects ?? 0} proyectos, ${d.imported?.notes ?? 0} notas, ${d.imported?.finance ?? 0} registros financieros.`
       );
       setImportText('');
     } catch (err) {
@@ -205,8 +238,100 @@ export function SettingsView({ userName, userEmail, userRole }: Props) {
     <div class="space-y-6">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight text-white">Ajustes</h1>
-        <p class="text-xs text-[#8E8E93]">Cuenta, Health Connect, invitaciones y backup</p>
+        <p class="text-xs text-[#8E8E93]">Apariencia, cuenta, Health Connect, invitaciones y backup</p>
       </div>
+
+      {/* Appearance */}
+      <section class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Apariencia</h2>
+            <p class="text-xs text-[#8E8E93]">
+              Tema visual y color acentual sincronizados con tu cuenta
+            </p>
+          </div>
+          {themeSavedMsg && (
+            <span class="text-xs text-[#0A84FF]">{themeSavedMsg}</span>
+          )}
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <p class="mb-2 text-xs text-[#8E8E93]">Modo de tema</p>
+            <div class="grid grid-cols-3 gap-1 rounded-xl border border-[#1F1F24] bg-black p-1">
+              {(
+                [
+                  ['system', 'Sistema'],
+                  ['dark', 'Oscuro'],
+                  ['light', 'Claro'],
+                ] as const
+              ).map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => saveAppearance(m, accentColor)}
+                  class={`rounded-lg py-1.5 text-xs font-medium transition ${
+                    themeMode === m
+                      ? 'bg-[#0A84FF] text-white'
+                      : 'text-[#8E8E93] hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p class="mb-2 text-xs text-[#8E8E93]">Color acentual</p>
+            <div class="flex flex-wrap items-center gap-2">
+              {THEME_PRESETS.map((p) => {
+                const active = accentColor.toUpperCase() === p.hex.toUpperCase();
+                return (
+                  <button
+                    key={p.hex}
+                    type="button"
+                    title={p.name}
+                    onClick={() => saveAppearance(themeMode, p.hex)}
+                    class={`h-7 w-7 rounded-full border transition ${
+                      active
+                        ? 'scale-110 ring-2 ring-offset-2 ring-offset-black ring-[#0A84FF]'
+                        : 'border-[#1F1F24]'
+                    }`}
+                    style={{ backgroundColor: p.hex }}
+                  />
+                );
+              })}
+
+              <input
+                type="color"
+                value={accentColor}
+                onChange={(e) =>
+                  saveAppearance(
+                    themeMode,
+                    (e.target as HTMLInputElement).value.toUpperCase()
+                  )
+                }
+                class="h-7 w-9 cursor-pointer rounded border border-[#1F1F24] bg-black p-0.5"
+              />
+
+              <input
+                type="text"
+                value={accentHexInput}
+                onInput={(e) => {
+                  const val = (e.target as HTMLInputElement).value.toUpperCase();
+                  setAccentHexInput(val);
+                  if (/^#[0-9A-F]{6}$/.test(val)) {
+                    saveAppearance(themeMode, val);
+                  }
+                }}
+                placeholder="#0A84FF"
+                class="w-22 rounded-xl border border-[#1F1F24] bg-black px-2.5 py-1 font-mono text-xs text-white"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Profile & Session */}
       <section class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-5">

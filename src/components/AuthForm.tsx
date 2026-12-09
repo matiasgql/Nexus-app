@@ -79,7 +79,7 @@ export function AuthForm({ initialMode, initialInvite = '' }: Props) {
             N
           </div>
           <div>
-            <h1 class="text-lg font-semibold tracking-tight text-[#F4F4F5]">Nexus OS</h1>
+            <h1 class="text-lg font-semibold tracking-tight text-[#F4F4F5]">Nexus</h1>
             <p class="text-xs text-[#8E8E93]">
               {needsBootstrap
                 ? 'Activación inicial del Administrador'

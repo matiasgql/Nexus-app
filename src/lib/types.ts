@@ -129,3 +129,79 @@ export interface NoteDTO {
   updatedAt: string;
   createdAt: string;
 }
+
+export type FinanceAccountType = 'bank' | 'cash' | 'wallet' | 'savings' | 'credit';
+export type FinanceTxType = 'expense' | 'income' | 'transfer';
+export type FinancePaymentMethod = 'debit' | 'credit' | 'transfer' | 'cash' | 'qr' | 'other';
+
+export interface FinanceAccountDTO {
+  id: string;
+  userId: string;
+  name: string;
+  type: FinanceAccountType;
+  currency: string;
+  initialBalance: number;
+  currentBalance?: number;
+  projectedBalance?: number;
+  closingDay?: number | null;
+  dueDay?: number | null;
+  creditLimit?: number | null;
+  defaultPayFromAccountId?: string | null;
+  monthStatement?: number;
+  monthUnpaid?: number;
+  totalPendingDebt?: number;
+  color: string;
+  icon: string;
+  archived: boolean;
+  createdAt: string;
+}
+
+export interface FinanceCategoryDTO {
+  id: string;
+  userId: string;
+  name: string;
+  type: 'expense' | 'income';
+  color: string;
+  icon: string;
+  budgetLimit: number | null;
+  spent?: number;
+  pct?: number | null;
+}
+
+export interface FinanceTransactionDTO {
+  id: string;
+  userId: string;
+  type: FinanceTxType;
+  amount: number;
+  currency: string;
+  accountId: string;
+  toAccountId: string | null;
+  categoryId: string | null;
+  projectId?: string | null;
+  title: string;
+  notes: string | null;
+  paymentMethod: FinancePaymentMethod;
+  tags: string[];
+  date: string;
+  billingMonth?: string | null;
+  isPaid?: boolean;
+  installmentGroupId: string | null;
+  installmentCurrent: number | null;
+  installmentTotal: number | null;
+  createdAt: string;
+}
+
+export interface FinanceRecurringDTO {
+  id: string;
+  userId: string;
+  type: 'expense' | 'income';
+  title: string;
+  amount: number;
+  currency: string;
+  accountId: string;
+  categoryId: string | null;
+  frequency: 'weekly' | 'monthly' | 'yearly';
+  nextDueDate: string;
+  active: boolean;
+  createdAt: string;
+}

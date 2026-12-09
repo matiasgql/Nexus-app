@@ -54,6 +54,8 @@ export async function authenticateApiKey(
     emailVerified: u.emailVerified,
     image: u.image,
     role: (u.role as 'admin' | 'user') || 'user',
+    themeMode: (u.themeMode as 'system' | 'dark' | 'light') || 'dark',
+    accentColor: u.accentColor || '#0A84FF',
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
   };

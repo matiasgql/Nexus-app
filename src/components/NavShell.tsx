@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import {
   IconCalendar,
+  IconFinance,
   IconHabits,
   IconHealth,
   IconMore,
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { href: '/tasks', label: 'Tareas', Icon: IconTasks },
   { href: '/habits', label: 'Hábitos', Icon: IconHabits },
   { href: '/health', label: 'Salud', Icon: IconHealth },
+  { href: '/finanzas', label: 'Finanzas', Icon: IconFinance },
   { href: '/calendar', label: 'Calendario', Icon: IconCalendar },
   { href: '/notes', label: 'Notas', Icon: IconNotes },
   { href: '/settings', label: 'Ajustes', Icon: IconSettings },
@@ -50,8 +52,18 @@ export function NavShell({ currentPath, userName, userRole }: Props) {
   const isActive = (href: string) =>
     href === '/' ? currentPath === '/' : currentPath.startsWith(href);
 
-  const mobilePrimary = NAV_ITEMS.slice(0, 4);
-  const mobileSecondary = NAV_ITEMS.slice(4);
+  const mobilePrimary = [
+    NAV_ITEMS[0], // Hoy
+    NAV_ITEMS[1], // Tareas
+    NAV_ITEMS[4], // Finanzas
+    NAV_ITEMS[3], // Salud
+  ];
+  const mobileSecondary = [
+    NAV_ITEMS[2], // Hábitos
+    NAV_ITEMS[5], // Calendario
+    NAV_ITEMS[6], // Notas
+    NAV_ITEMS[7], // Ajustes
+  ];
 
   return (
     <>
@@ -67,7 +79,7 @@ export function NavShell({ currentPath, userName, userRole }: Props) {
               <span class="flex h-6 w-6 items-center justify-center rounded-md bg-[#0A84FF] text-xs font-bold text-white">
                 N
               </span>
-              <span>Nexus OS</span>
+              <span>Nexus</span>
             </a>
           )}
           <button

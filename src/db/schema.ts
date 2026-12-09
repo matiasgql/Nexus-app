@@ -19,6 +19,10 @@ export const users = sqliteTable('users', {
   emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
   image: text('image'),
   role: text('role', { enum: ['admin', 'user'] }).notNull().default('user'),
+  themeMode: text('theme_mode', { enum: ['system', 'dark', 'light'] })
+    .notNull()
+    .default('dark'),
+  accentColor: text('accent_color').notNull().default('#0A84FF'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
     .notNull()
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
@@ -181,6 +185,7 @@ export const subtasks = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: ['expense', 'income'] }).notNull().default('expense'),
     title: text('title').notNull(),
     completed: integer('completed', { mode: 'boolean' }).notNull().default(false),
     position: integer('position').notNull().default(0),
@@ -318,6 +323,7 @@ export const timeBlocks = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: ['expense', 'income'] }).notNull().default('expense'),
     title: text('title').notNull(),
     taskId: text('task_id').references(() => tasks.id, { onDelete: 'set null' }),
     projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
@@ -344,4 +350,129 @@ export const notes = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (table) => [index('idx_notes_user_updated').on(table.userId, table.updatedAt)]
+);
+
+// ============================================================================
+// 6. Finance (Accounts, Categories, Transactions, Recurring)
+// ============================================================================
+
+export const financeAccounts = sqliteTable(
+  'finance_accounts',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    type: text('type', {
+      enum: ['bank', 'cash', 'wallet', 'savings', 'credit'],
+    })
+      .notNull()
+      .default('bank'),
+    currency: text('currency').notNull().default('ARS'),
+    initialBalance: real('initial_balance').notNull().default(0),
+    color: text('color').notNull().default('#0A84FF'),
+    icon: text('icon').notNull().default('wallet'),
+    closingDay: integer('closing_day'),
+    dueDay: integer('due_day'),
+    creditLimit: real('credit_limit'),
+    defaultPayFromAccountId: text('default_pay_from_account_id'),
+    archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_fin_accounts_user').on(table.userId)]
+);
+
+export const financeCategories = sqliteTable(
+  'finance_categories',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    type: text('type', { enum: ['expense', 'income'] }).notNull().default('expense'),
+    color: text('color').notNull().default('#0A84FF'),
+    icon: text('icon').notNull().default('tag'),
+    budgetLimit: real('budget_limit'),
+  },
+  (table) => [index('idx_fin_categories_user').on(table.userId)]
+);
+
+export const financeTransactions = sqliteTable(
+  'finance_transactions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: ['expense', 'income', 'transfer'] }).notNull(),
+    amount: real('amount').notNull(),
+    currency: text('currency').notNull().default('ARS'),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => financeAccounts.id, { onDelete: 'cascade' }),
+    toAccountId: text('to_account_id').references(() => financeAccounts.id, {
+      onDelete: 'set null',
+    }),
+    categoryId: text('category_id').references(() => financeCategories.id, {
+      onDelete: 'set null',
+    }),
+    projectId: text('project_id').references(() => projects.id, {
+      onDelete: 'set null',
+    }),
+    title: text('title').notNull(),
+    notes: text('notes'),
+    paymentMethod: text('payment_method', {
+      enum: ['debit', 'credit', 'transfer', 'cash', 'qr', 'other'],
+    })
+      .notNull()
+      .default('debit'),
+    tags: text('tags').notNull().default('[]'),
+    date: text('date').notNull(), // YYYY-MM-DD
+    billingMonth: text('billing_month'), // YYYY-MM
+    isPaid: integer('is_paid', { mode: 'boolean' }).notNull().default(true),
+    installmentGroupId: text('installment_group_id'),
+    installmentCurrent: integer('installment_current'),
+    installmentTotal: integer('installment_total'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_fin_tx_user_date').on(table.userId, table.date),
+    index('idx_fin_tx_user_account').on(table.userId, table.accountId),
+    index('idx_fin_tx_user_category').on(table.userId, table.categoryId),
+    index('idx_fin_tx_user_billing').on(table.userId, table.billingMonth),
+  ]
+);
+
+export const financeRecurring = sqliteTable(
+  'finance_recurring',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: ['expense', 'income'] }).notNull().default('expense'),
+    title: text('title').notNull(),
+    amount: real('amount').notNull(),
+    currency: text('currency').notNull().default('ARS'),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => financeAccounts.id, { onDelete: 'cascade' }),
+    categoryId: text('category_id').references(() => financeCategories.id, {
+      onDelete: 'set null',
+    }),
+    projectId: text('project_id').references(() => projects.id, {
+      onDelete: 'set null',
+    }),
+    frequency: text('frequency', {
+      enum: ['weekly', 'monthly', 'yearly'],
+    })
+      .notNull()
+      .default('monthly'),
+    nextDueDate: text('next_due_date').notNull(),
+    active: integer('active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_fin_recurring_user_due').on(table.userId, table.nextDueDate)]
 );

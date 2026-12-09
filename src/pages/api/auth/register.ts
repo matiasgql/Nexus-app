@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { inviteCodes, users } from '../../../db/schema';
+import { ensureDefaultFinanceCategories } from '../../../lib/finance';
 import { errorJson, parseBody } from '../../../lib/http';
 
 const registerSchema = z.object({
@@ -93,6 +94,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const createdUserId = createdUserRows[0]?.id;
 
   if (createdUserId) {
+    await ensureDefaultFinanceCategories(db, createdUserId);
     if (isBootstrapAdmin) {
       await db.update(users).set({ role: 'admin' }).where(eq(users.id, createdUserId));
     }

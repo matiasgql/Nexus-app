@@ -4,7 +4,7 @@ const serverUrl = process.env.CAPACITOR_SERVER_URL || 'https://nexus-life-os-2en
 
 const config: CapacitorConfig = {
   appId: 'com.nexus.lifeos',
-  appName: 'Nexus OS',
+  appName: 'Nexus',
   webDir: 'mobile-shell',
   server: {
     url: serverUrl,

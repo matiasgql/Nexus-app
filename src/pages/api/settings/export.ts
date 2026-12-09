@@ -1,6 +1,10 @@
 import type { APIRoute } from 'astro';
 import { eq } from 'drizzle-orm';
 import {
+  financeAccounts,
+  financeCategories,
+  financeRecurring,
+  financeTransactions,
   habitLogs,
   habits,
   healthDailySummaries,
@@ -29,6 +33,10 @@ export const GET: APIRoute = async ({ locals }) => {
     userMoods,
     userTimeBlocks,
     userNotes,
+    userFinAccounts,
+    userFinCategories,
+    userFinTransactions,
+    userFinRecurring,
   ] = await Promise.all([
     locals.db.select().from(projects).where(eq(projects.userId, userId)),
     locals.db.select().from(tasks).where(eq(tasks.userId, userId)),
@@ -40,10 +48,14 @@ export const GET: APIRoute = async ({ locals }) => {
     locals.db.select().from(moodLogs).where(eq(moodLogs.userId, userId)),
     locals.db.select().from(timeBlocks).where(eq(timeBlocks.userId, userId)),
     locals.db.select().from(notes).where(eq(notes.userId, userId)),
+    locals.db.select().from(financeAccounts).where(eq(financeAccounts.userId, userId)),
+    locals.db.select().from(financeCategories).where(eq(financeCategories.userId, userId)),
+    locals.db.select().from(financeTransactions).where(eq(financeTransactions.userId, userId)),
+    locals.db.select().from(financeRecurring).where(eq(financeRecurring.userId, userId)),
   ]);
 
   const payload = {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     user: { id: locals.user.id, name: locals.user.name, email: locals.user.email },
     projects: userProjects,
@@ -56,6 +68,10 @@ export const GET: APIRoute = async ({ locals }) => {
     moodLogs: userMoods,
     timeBlocks: userTimeBlocks,
     notes: userNotes,
+    financeAccounts: userFinAccounts,
+    financeCategories: userFinCategories,
+    financeTransactions: userFinTransactions,
+    financeRecurring: userFinRecurring,
   };
 
   return new Response(JSON.stringify(payload, null, 2), {

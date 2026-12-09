@@ -50,6 +50,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
         emailVerified: Boolean(sessionRes.user.emailVerified),
         image: sessionRes.user.image ?? null,
         role: ((sessionRes.user as { role?: string }).role === 'admin' ? 'admin' : 'user'),
+        themeMode: (((sessionRes.user as { themeMode?: string }).themeMode as 'system' | 'dark' | 'light') || 'dark'),
+        accentColor: ((sessionRes.user as { accentColor?: string }).accentColor || '#0A84FF'),
         createdAt: new Date(sessionRes.user.createdAt),
         updatedAt: new Date(sessionRes.user.updatedAt),
       } satisfies SessionUser;
