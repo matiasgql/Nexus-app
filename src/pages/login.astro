@@ -1,0 +1,8 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+import { AuthForm } from '../components/AuthForm';
+---
+
+<AppLayout title="Iniciar sesión">
+  <AuthForm client:load initialMode="login" />
+</AppLayout>

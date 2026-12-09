@@ -1,0 +1,75 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+export interface HealthAvailabilityResult {
+  available: boolean;
+  sdkStatus?: string;
+  hasPermissions?: boolean;
+  hasBackgroundPermission?: boolean;
+}
+
+export interface HealthSyncResult {
+  ok: boolean;
+  summariesSent?: number;
+  workoutsSent?: number;
+  syncedAt?: string;
+  error?: string;
+}
+
+export interface HealthSyncPlugin {
+  isAvailable(): Promise<HealthAvailabilityResult>;
+  requestPermissions(): Promise<{ granted: boolean; hasBackgroundPermission?: boolean }>;
+  configureSync(options: {
+    serverUrl: string;
+    apiKey: string;
+    intervalHours?: number;
+  }): Promise<{ scheduled: boolean }>;
+  syncNow(options?: { daysBack?: number }): Promise<HealthSyncResult>;
+  openBatteryOptimizationSettings(): Promise<{ opened: boolean }>;
+}
+
+const HealthSync = registerPlugin<HealthSyncPlugin>('HealthSync');
+
+export function isAndroidNative(): boolean {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  } catch {
+    return false;
+  }
+}
+
+export async function getHealthBridgeStatus(): Promise<HealthAvailabilityResult> {
+  if (!isAndroidNative()) {
+    return { available: false, sdkStatus: 'web' };
+  }
+  try {
+    return await HealthSync.isAvailable();
+  } catch (err) {
+    return { available: false, sdkStatus: String(err) };
+  }
+}
+
+export async function requestNativeHealthPermissions() {
+  if (!isAndroidNative()) return { granted: false };
+  return HealthSync.requestPermissions();
+}
+
+export async function configureNativeHealthSync(
+  serverUrl: string,
+  apiKey: string,
+  intervalHours = 2
+) {
+  if (!isAndroidNative()) return { scheduled: false };
+  return HealthSync.configureSync({ serverUrl, apiKey, intervalHours });
+}
+
+export async function runNativeHealthSyncNow(daysBack = 7): Promise<HealthSyncResult> {
+  if (!isAndroidNative()) {
+    return { ok: false, error: 'Solo disponible en la app Android' };
+  }
+  return HealthSync.syncNow({ daysBack });
+}
+
+export async function openAndroidBatterySettings() {
+  if (!isAndroidNative()) return { opened: false };
+  return HealthSync.openBatteryOptimizationSettings();
+}

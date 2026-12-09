@@ -1,0 +1,15 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+import { SettingsView } from '../components/SettingsView';
+
+const user = Astro.locals.user!;
+---
+
+<AppLayout title="Ajustes">
+  <SettingsView
+    client:load
+    userName={user.name}
+    userEmail={user.email}
+    userRole={user.role}
+  />
+</AppLayout>

@@ -1,0 +1,10 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+import { AuthForm } from '../components/AuthForm';
+
+const invite = Astro.url.searchParams.get('invite') ?? '';
+---
+
+<AppLayout title="Registro">
+  <AuthForm client:load initialMode="register" initialInvite={invite} />
+</AppLayout>

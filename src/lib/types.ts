@@ -1,0 +1,131 @@
+export type Priority = 'alta' | 'media' | 'baja';
+export type TaskStatus = 'incompleto' | 'en_progreso' | 'completado';
+
+export interface ProjectDTO {
+  id: string;
+  userId: string;
+  name: string;
+  color: string;
+  icon: string;
+  status: 'active' | 'archived';
+  createdAt: string;
+}
+
+export interface SubtaskDTO {
+  id: string;
+  taskId: string;
+  userId: string;
+  title: string;
+  completed: boolean;
+  position: number;
+}
+
+export interface TaskDTO {
+  id: string;
+  userId: string;
+  projectId: string | null;
+  title: string;
+  description: string;
+  priority: Priority;
+  status: TaskStatus;
+  dueDate: string | null;
+  goalCurrent: number | null;
+  goalTarget: number | null;
+  goalUnit: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  subtasks: SubtaskDTO[];
+}
+
+export interface HabitLogDTO {
+  id: string;
+  habitId: string;
+  userId: string;
+  date: string;
+  value: number;
+  completed: boolean;
+  updatedAt: string;
+}
+
+export interface HabitDTO {
+  id: string;
+  userId: string;
+  name: string;
+  color: string;
+  icon: string;
+  frequencyType: 'daily' | 'weekly_count' | 'specific_days';
+  frequencyConfig: string;
+  targetValue: number;
+  archived: boolean;
+  createdAt: string;
+  logs?: HabitLogDTO[];
+  todayLog?: HabitLogDTO | null;
+  currentStreak: number;
+  bestStreak: number;
+}
+
+export interface HealthSummaryDTO {
+  id: string;
+  userId: string;
+  date: string;
+  steps: number | null;
+  sleepTotalMinutes: number | null;
+  sleepDeepMinutes: number | null;
+  sleepLightMinutes: number | null;
+  sleepRemMinutes: number | null;
+  sleepAwakeMinutes: number | null;
+  hrAvg: number | null;
+  hrMin: number | null;
+  hrMax: number | null;
+  hrResting: number | null;
+  activeCalories: number | null;
+  totalCalories: number | null;
+  distanceMeters: number | null;
+  spo2Avg: number | null;
+  syncedAt: string;
+}
+
+export interface HealthWorkoutDTO {
+  id: string;
+  userId: string;
+  externalId: string;
+  type: string;
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+  calories: number | null;
+  distanceMeters: number | null;
+  avgHr: number | null;
+}
+
+export interface MoodLogDTO {
+  id: string;
+  userId: string;
+  timestamp: string;
+  energyLevel: number;
+  moodLevel: number;
+  note: string | null;
+}
+
+export interface TimeBlockDTO {
+  id: string;
+  userId: string;
+  title: string;
+  taskId: string | null;
+  projectId: string | null;
+  startTime: string;
+  endTime: string;
+  color: string;
+  completed: boolean;
+}
+
+export interface NoteDTO {
+  id: string;
+  userId: string;
+  projectId: string | null;
+  title: string;
+  content: string;
+  pinned: boolean;
+  updatedAt: string;
+  createdAt: string;
+}

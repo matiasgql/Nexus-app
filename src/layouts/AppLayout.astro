@@ -1,0 +1,48 @@
+---
+import '../styles/global.css';
+import { NavShell } from '../components/NavShell';
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+const user = Astro.locals.user;
+const currentPath = Astro.url.pathname;
+---
+
+<!doctype html>
+<html lang="es" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#000000" />
+    <title>{title} · Nexus OS</title>
+  </head>
+  <body class="bg-black text-[#F4F4F5] min-h-screen selection:bg-[#0A84FF]/30">
+    {
+      user ? (
+        <div class="flex min-h-screen w-full safe-top">
+          <NavShell
+            client:load
+            currentPath={currentPath}
+            userName={user.name}
+            userRole={user.role}
+          />
+          <main class="flex-1 min-w-0 pb-24 md:pb-8">
+            <div class="mx-auto max-w-6xl px-4 py-5 md:px-8 md:py-7">
+              <slot />
+            </div>
+          </main>
+        </div>
+      ) : (
+        <main class="min-h-screen safe-top safe-bottom">
+          <slot />
+        </main>
+      )
+    }
+  </body>
+</html>

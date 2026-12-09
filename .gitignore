@@ -1,0 +1,24 @@
+# Dependencies & Build outputs
+node_modules/
+dist/
+.astro/
+.wrangler/
+
+# Secrets & Environment
+.dev.vars
+.env
+.env.*
+!.env.example
+
+# Android build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/release/
+*.keystore
+*.jks
+
+# OS / Editor
+.DS_Store
+Thumbs.db

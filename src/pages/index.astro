@@ -1,0 +1,8 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+import { TodayDashboard } from '../components/TodayDashboard';
+---
+
+<AppLayout title="Hoy">
+  <TodayDashboard client:load />
+</AppLayout>

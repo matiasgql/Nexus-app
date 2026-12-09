@@ -1,0 +1,8 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+import { NotesView } from '../components/NotesView';
+---
+
+<AppLayout title="Notas">
+  <NotesView client:load />
+</AppLayout>

@@ -1,0 +1,337 @@
+package com.nexus.lifeos
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.TimeUnit
+
+data class SyncOutcome(
+    val ok: Boolean,
+    val summariesSent: Int = 0,
+    val workoutsSent: Int = 0,
+    val syncedAt: String? = null,
+    val error: String? = null
+)
+
+object HealthSyncRunner {
+    private const val PREFS_NAME = "nexus_health_secure_prefs"
+    private const val KEY_SERVER_URL = "server_url"
+    private const val KEY_API_KEY = "api_key"
+
+    val BASE_PERMISSIONS: Set<String> = setOf(
+        HealthPermission.getReadPermission(StepsRecord::class),
+        HealthPermission.getReadPermission(SleepSessionRecord::class),
+        HealthPermission.getReadPermission(HeartRateRecord::class),
+        HealthPermission.getReadPermission(RestingHeartRateRecord::class),
+        HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
+        HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
+        HealthPermission.getReadPermission(DistanceRecord::class),
+        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+        HealthPermission.getReadPermission(OxygenSaturationRecord::class)
+    )
+
+    fun allPermissions(client: HealthConnectClient): Set<String> {
+        val perms = BASE_PERMISSIONS.toMutableSet()
+        try {
+            val bgStatus = client.features.getFeatureStatus(
+                HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
+            )
+            if (bgStatus == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) {
+                perms.add(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+            }
+        } catch (_: Throwable) {
+            // Older Health Connect versions do not expose background read feature check
+        }
+        return perms
+    }
+
+    private fun getPrefs(context: Context): SharedPreferences {
+        return try {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                context,
+                PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        } catch (_: Throwable) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        }
+    }
+
+    fun saveCredentials(context: Context, serverUrl: String, apiKey: String) {
+        getPrefs(context).edit()
+            .putString(KEY_SERVER_URL, serverUrl.trimEnd('/'))
+            .putString(KEY_API_KEY, apiKey.trim())
+            .apply()
+    }
+
+    fun getCredentials(context: Context): Pair<String, String>? {
+        val prefs = getPrefs(context)
+        val url = prefs.getString(KEY_SERVER_URL, null)
+        val key = prefs.getString(KEY_API_KEY, null)
+        if (url.isNullOrBlank() || key.isNullOrBlank()) return null
+        return url to key
+    }
+
+    private data class DailyBucket(
+        var steps: Long = 0L,
+        var hasSteps: Boolean = false,
+        var sleepTotalMin: Int = 0,
+        var sleepDeepMin: Int = 0,
+        var sleepLightMin: Int = 0,
+        var sleepRemMin: Int = 0,
+        var sleepAwakeMin: Int = 0,
+        var hasSleep: Boolean = false,
+        val hrSamples: MutableList<Long> = mutableListOf(),
+        val hrRestingSamples: MutableList<Long> = mutableListOf(),
+        var activeCalories: Double = 0.0,
+        var hasActiveCal: Boolean = false,
+        var totalCalories: Double = 0.0,
+        var hasTotalCal: Boolean = false,
+        var distanceMeters: Double = 0.0,
+        var hasDistance: Boolean = false,
+        val spo2Samples: MutableList<Double> = mutableListOf()
+    )
+
+    suspend fun sync(context: Context, daysBack: Int = 7): SyncOutcome {
+        val creds = getCredentials(context)
+            ?: return SyncOutcome(ok = false, error = "App no vinculada (falta serverUrl/apiKey)")
+        val (serverUrl, apiKey) = creds
+
+        val status = HealthConnectClient.getSdkStatus(context)
+        if (status != HealthConnectClient.SDK_AVAILABLE) {
+            return SyncOutcome(ok = false, error = "Health Connect no disponible (status=$status)")
+        }
+
+        val client = HealthConnectClient.getOrCreate(context)
+        val granted = client.permissionController.getGrantedPermissions()
+        if (granted.isEmpty()) {
+            return SyncOutcome(ok = false, error = "Sin permisos de lectura en Health Connect")
+        }
+
+        val zone = ZoneId.systemDefault()
+        val endTime = Instant.now()
+        val startDate = LocalDate.now(zone).minusDays((daysBack - 1).coerceAtLeast(1).toLong())
+        val startTime = startDate.atStartOfDay(zone).toInstant()
+        val range = TimeRangeFilter.between(startTime, endTime)
+        val dateFmt = DateTimeFormatter.ISO_LOCAL_DATE
+
+        val buckets = linkedMapOf<String, DailyBucket>()
+        fun bucketFor(instant: Instant): DailyBucket {
+            val d = instant.atZone(zone).toLocalDate().format(dateFmt)
+            return buckets.getOrPut(d) { DailyBucket() }
+        }
+
+        // 1. Steps
+        if (granted.contains(HealthPermission.getReadPermission(StepsRecord::class))) {
+            val res = client.readRecords(ReadRecordsRequest(StepsRecord::class, range))
+            for (r in res.records) {
+                val b = bucketFor(r.endTime)
+                b.steps += r.count
+                b.hasSteps = true
+            }
+        }
+
+        // 2. Sleep (assign sleep session to the wake-up date = endTime)
+        if (granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
+            val res = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range))
+            for (r in res.records) {
+                val b = bucketFor(r.endTime)
+                val totalMin = Duration.between(r.startTime, r.endTime).toMinutes().toInt()
+                b.sleepTotalMin += totalMin
+                b.hasSleep = true
+                for (stage in r.stages) {
+                    val mins = Duration.between(stage.startTime, stage.endTime).toMinutes().toInt()
+                    when (stage.stage) {
+                        SleepSessionRecord.STAGE_TYPE_DEEP -> b.sleepDeepMin += mins
+                        SleepSessionRecord.STAGE_TYPE_LIGHT,
+                        SleepSessionRecord.STAGE_TYPE_SLEEPING -> b.sleepLightMin += mins
+                        SleepSessionRecord.STAGE_TYPE_REM -> b.sleepRemMin += mins
+                        SleepSessionRecord.STAGE_TYPE_AWAKE,
+                        SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED,
+                        SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> b.sleepAwakeMin += mins
+                    }
+                }
+            }
+        }
+
+        // 3. Heart Rate
+        if (granted.contains(HealthPermission.getReadPermission(HeartRateRecord::class))) {
+            val res = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range))
+            for (r in res.records) {
+                for (s in r.samples) {
+                    bucketFor(s.time).hrSamples.add(s.beatsPerMinute)
+                }
+            }
+        }
+
+        // 4. Resting Heart Rate
+        if (granted.contains(HealthPermission.getReadPermission(RestingHeartRateRecord::class))) {
+            val res = client.readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, range))
+            for (r in res.records) {
+                bucketFor(r.time).hrRestingSamples.add(r.beatsPerMinute)
+            }
+        }
+
+        // 5. Active Calories
+        if (granted.contains(HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class))) {
+            val res = client.readRecords(ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, range))
+            for (r in res.records) {
+                val b = bucketFor(r.endTime)
+                b.activeCalories += r.energy.inKilocalories
+                b.hasActiveCal = true
+            }
+        }
+
+        // 6. Total Calories
+        if (granted.contains(HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class))) {
+            val res = client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range))
+            for (r in res.records) {
+                val b = bucketFor(r.endTime)
+                b.totalCalories += r.energy.inKilocalories
+                b.hasTotalCal = true
+            }
+        }
+
+        // 7. Distance
+        if (granted.contains(HealthPermission.getReadPermission(DistanceRecord::class))) {
+            val res = client.readRecords(ReadRecordsRequest(DistanceRecord::class, range))
+            for (r in res.records) {
+                val b = bucketFor(r.endTime)
+                b.distanceMeters += r.distance.inMeters
+                b.hasDistance = true
+            }
+        }
+
+        // 8. SpO2
+        if (granted.contains(HealthPermission.getReadPermission(OxygenSaturationRecord::class))) {
+            val res = client.readRecords(ReadRecordsRequest(OxygenSaturationRecord::class, range))
+            for (r in res.records) {
+                bucketFor(r.time).spo2Samples.add(r.percentage.value)
+            }
+        }
+
+        // 9. Workouts
+        val workoutsArray = JSONArray()
+        if (granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
+            val res = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range))
+            for (r in res.records) {
+                val durMin = Duration.between(r.startTime, r.endTime).toMinutes().toInt()
+                val obj = JSONObject().apply {
+                    put("externalId", r.metadata.id)
+                    put("type", exerciseTypeName(r.exerciseType))
+                    put("startTime", r.startTime.toString())
+                    put("endTime", r.endTime.toString())
+                    put("durationMinutes", durMin.coerceAtLeast(0))
+                }
+                workoutsArray.put(obj)
+            }
+        }
+
+        val summariesArray = JSONArray()
+        for ((date, b) in buckets) {
+            val obj = JSONObject().apply {
+                put("date", date)
+                if (b.hasSteps) put("steps", b.steps.toInt())
+                if (b.hasSleep) {
+                    put("sleepTotalMinutes", b.sleepTotalMin)
+                    put("sleepDeepMinutes", b.sleepDeepMin)
+                    put("sleepLightMinutes", b.sleepLightMin)
+                    put("sleepRemMinutes", b.sleepRemMin)
+                    put("sleepAwakeMinutes", b.sleepAwakeMin)
+                }
+                if (b.hrSamples.isNotEmpty()) {
+                    put("hrAvg", b.hrSamples.average())
+                    put("hrMin", b.hrSamples.min().toInt())
+                    put("hrMax", b.hrSamples.max().toInt())
+                }
+                if (b.hrRestingSamples.isNotEmpty()) {
+                    put("hrResting", b.hrRestingSamples.average().toInt())
+                }
+                if (b.hasActiveCal) put("activeCalories", b.activeCalories)
+                if (b.hasTotalCal) put("totalCalories", b.totalCalories)
+                if (b.hasDistance) put("distanceMeters", b.distanceMeters)
+                if (b.spo2Samples.isNotEmpty()) put("spo2Avg", b.spo2Samples.average())
+            }
+            summariesArray.put(obj)
+        }
+
+        val payload = JSONObject().apply {
+            put("summaries", summariesArray)
+            put("workouts", workoutsArray)
+        }
+
+        val http = OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+
+        val req = Request.Builder()
+            .url("$serverUrl/api/health/ingest")
+            .addHeader("Authorization", "Bearer $apiKey")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        return http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                SyncOutcome(
+                    ok = false,
+                    error = "HTTP ${resp.code}: ${resp.body?.string()?.take(200) ?: ""}"
+                )
+            } else {
+                val body = JSONObject(resp.body?.string() ?: "{}")
+                SyncOutcome(
+                    ok = true,
+                    summariesSent = summariesArray.length(),
+                    workoutsSent = workoutsArray.length(),
+                    syncedAt = body.optString("syncedAt", Instant.now().toString())
+                )
+            }
+        }
+    }
+
+    private fun exerciseTypeName(code: Int): String = when (code) {
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "Running"
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "Walking"
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING -> "Cycling"
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL,
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "Swimming"
+        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "Strength"
+        ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> "Yoga"
+        ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "Hiking"
+        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "HIIT"
+        else -> "Workout"
+    }
+}
