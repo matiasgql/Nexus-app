@@ -17,7 +17,7 @@ export interface HealthSyncResult {
 
 export interface HealthSyncPlugin {
   isAvailable(): Promise<HealthAvailabilityResult>;
-  requestPermissions(): Promise<{ granted: boolean; hasBackgroundPermission?: boolean }>;
+  requestHealthPermissions(): Promise<{ granted: boolean; hasBackgroundPermission?: boolean }>;
   configureSync(options: {
     serverUrl: string;
     apiKey: string;
@@ -50,7 +50,7 @@ export async function getHealthBridgeStatus(): Promise<HealthAvailabilityResult>
 
 export async function requestNativeHealthPermissions() {
   if (!isAndroidNative()) return { granted: false };
-  return HealthSync.requestPermissions();
+  return HealthSync.requestHealthPermissions();
 }
 
 export async function configureNativeHealthSync(
