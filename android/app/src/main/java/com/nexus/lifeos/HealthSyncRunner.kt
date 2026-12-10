@@ -192,7 +192,6 @@ object HealthSyncRunner {
                         SleepSessionRecord.STAGE_TYPE_SLEEPING -> b.sleepLightMin += mins
                         SleepSessionRecord.STAGE_TYPE_REM -> b.sleepRemMin += mins
                         SleepSessionRecord.STAGE_TYPE_AWAKE,
-                        SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED,
                         SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> b.sleepAwakeMin += mins
                     }
                 }
