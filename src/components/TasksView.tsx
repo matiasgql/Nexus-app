@@ -533,7 +533,7 @@ export function TasksView() {
 
       {/* Main Content Area */}
       {loading ? (
-        <div class="h-48 animate-pulse rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
+        <div class="h-48 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
       ) : view === 'kanban' ? (
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           {(

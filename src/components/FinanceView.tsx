@@ -511,7 +511,7 @@ export function FinanceView() {
 
   if (loading && !summary) {
     return (
-      <div class="space-y-4 animate-pulse">
+      <div class="space-y-4">
         <div class="h-10 w-64 rounded-xl bg-[#0D0D0F]" />
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[1, 2, 3, 4].map((i) => (

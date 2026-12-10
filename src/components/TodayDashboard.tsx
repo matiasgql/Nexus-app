@@ -464,7 +464,7 @@ export function TodayDashboard() {
 
   if (loading || !data) {
     return (
-      <div class="space-y-4 animate-pulse">
+      <div class="space-y-4">
         <div class="h-16 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div class="lg:col-span-7 h-96 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />

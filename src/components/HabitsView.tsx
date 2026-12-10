@@ -249,7 +249,7 @@ export function HabitsView() {
 
       {/* Individual Habits */}
       {loading ? (
-        <div class="h-40 animate-pulse rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
+        <div class="h-40 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
       ) : habits.length === 0 ? (
         <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-8 text-center text-sm text-[#8E8E93]">
           Agregá tu primer hábito arriba para empezar a registrar rachas.

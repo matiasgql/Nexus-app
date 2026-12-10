@@ -311,7 +311,7 @@ export function HealthView() {
       </div>
 
       {loading ? (
-        <div class="h-64 animate-pulse rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
+        <div class="h-64 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
       ) : (
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Sleep Phases Stacked Bar SVG */}
