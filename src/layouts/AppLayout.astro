@@ -126,7 +126,7 @@ const initialAccent = user?.accentColor ?? null;
     {
       user ? (
         <div class="flex min-h-screen w-full safe-top">
-          <div transition:persist="nav-shell" class="flex shrink-0">
+          <div transition:persist="nav-shell" class="shrink-0 md:sticky md:top-0 md:h-screen">
             <NavShell
               client:load
               currentPath={currentPath}
