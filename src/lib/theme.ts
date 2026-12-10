@@ -49,8 +49,18 @@ export function applyThemeToDocument(mode: ThemeMode, accentColor: string) {
   const rgb = hexToRgb(safeHex) ?? { r: 10, g: 132, b: 255 };
 
   root.style.setProperty('--accent', safeHex);
-  root.style.setProperty('--accent-soft', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.15)`);
+  root.style.setProperty('--accent-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
+  root.style.setProperty(
+    '--accent-light',
+    `rgb(${Math.min(255, Math.round(rgb.r + (255 - rgb.r) * 0.22))}, ${Math.min(255, Math.round(rgb.g + (255 - rgb.g) * 0.22))}, ${Math.min(255, Math.round(rgb.b + (255 - rgb.b) * 0.22))})`
+  );
+  root.style.setProperty(
+    '--accent-deep',
+    `rgb(${Math.max(0, Math.round(rgb.r * 0.78))}, ${Math.max(0, Math.round(rgb.g * 0.78))}, ${Math.max(0, Math.round(rgb.b * 0.78))})`
+  );
+  root.style.setProperty('--accent-soft', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.14)`);
   root.style.setProperty('--accent-border', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.32)`);
+  root.style.setProperty('--accent-glow', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.35)`);
   root.style.setProperty('--accent-contrast', getContrastText(safeHex));
 
   try {

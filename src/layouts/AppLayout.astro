@@ -94,7 +94,7 @@ const initialAccent = user?.accentColor ?? null;
 
             var meta = document.querySelector('meta[name="theme-color"]');
             if (meta) {
-              meta.setAttribute('content', eff === 'light' ? '#f9fafb' : '#070b14');
+              meta.setAttribute('content', eff === 'light' ? '#f8fafc' : '#09090b');
             }
           }
 
@@ -126,7 +126,7 @@ const initialAccent = user?.accentColor ?? null;
     {
       user ? (
         <div class="flex min-h-screen w-full safe-top">
-          <div transition:persist="nav-shell">
+          <div transition:persist="nav-shell" class="flex shrink-0">
             <NavShell
               client:load
               currentPath={currentPath}

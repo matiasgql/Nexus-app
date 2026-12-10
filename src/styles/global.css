@@ -4,13 +4,13 @@
   :root,
   :root.dark {
     color-scheme: dark;
-    --bg-canvas: #070b14;
-    --bg-surface: #0f1628;
-    --bg-surface-bottom: #0b101d;
-    --bg-elevated: #162038;
-    --border-subtle: #1e293b;
-    --text-primary: #f1f5f9;
-    --text-secondary: #94a3b8;
+    --bg-canvas: #09090b;
+    --bg-surface: #111113;
+    --bg-surface-bottom: #0c0c0e;
+    --bg-elevated: #18181b;
+    --border-subtle: #27272a;
+    --text-primary: #f4f4f5;
+    --text-secondary: #a1a1aa;
     --accent: #0a84ff;
     --accent-rgb: 10, 132, 255;
     --accent-light: #3b9eff;
@@ -140,8 +140,8 @@
 }
 
 /* Soft Depth on secondary bordered buttons */
-button.border:not(.bg-\[\#0A84FF\]),
-a.border:not(.bg-\[\#0A84FF\]) {
+button.border:not(.bg-\[\#0A84FF\]):not([style*="background"]),
+a.border:not(.bg-\[\#0A84FF\]):not([style*="background"]) {
   background: linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-elevated) 100%);
   box-shadow:
     inset 0 1px 0 var(--card-highlight),
@@ -151,8 +151,8 @@ a.border:not(.bg-\[\#0A84FF\]) {
     box-shadow 180ms ease,
     border-color 180ms ease;
 }
-button.border:not(.bg-\[\#0A84FF\]):hover,
-a.border:not(.bg-\[\#0A84FF\]):hover {
+button.border:not(.bg-\[\#0A84FF\]):not([style*="background"]):hover,
+a.border:not(.bg-\[\#0A84FF\]):not([style*="background"]):hover {
   transform: translateY(-1px);
 }
 
