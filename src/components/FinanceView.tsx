@@ -108,6 +108,7 @@ export function FinanceView() {
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [editingTxId, setEditingTxId] = useState<string | null>(null);
   const [accModalOpen, setAccModalOpen] = useState(false);
+  const [editingAccId, setEditingAccId] = useState<string | null>(null);
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [recModalOpen, setRecModalOpen] = useState(false);
   const [payCardModal, setPayCardModal] = useState<FinanceAccountDTO | null>(null);
@@ -323,6 +324,7 @@ export function FinanceView() {
   };
 
   const openNewAccount = (presetType: FinanceAccountType = 'bank') => {
+    setEditingAccId(null);
     setAccName('');
     setAccType(presetType);
     setAccCurrency('ARS');
@@ -335,12 +337,28 @@ export function FinanceView() {
     setAccModalOpen(true);
   };
 
+  const openEditAccount = (acc: FinanceAccountDTO) => {
+    setEditingAccId(acc.id);
+    setAccName(acc.name);
+    setAccType(acc.type);
+    setAccCurrency(acc.currency);
+    setAccInitial(String(acc.initialBalance ?? 0));
+    setAccColor(acc.color || '#0A84FF');
+    setAccClosingDay(acc.closingDay != null ? String(acc.closingDay) : '');
+    setAccDueDay(acc.dueDay != null ? String(acc.dueDay) : '');
+    setAccCreditLimit(acc.creditLimit != null ? String(acc.creditLimit) : '');
+    setAccDefaultPayFrom(acc.defaultPayFromAccountId ?? '');
+    setAccModalOpen(true);
+  };
+
   const submitAccount = async (e: Event) => {
     e.preventDefault();
     if (!accName.trim()) return;
     const isCredit = accType === 'credit';
-    const res = await fetch('/api/finance/accounts', {
-      method: 'POST',
+    const url = editingAccId ? `/api/finance/accounts/${editingAccId}` : '/api/finance/accounts';
+    const method = editingAccId ? 'PATCH' : 'POST';
+    const res = await fetch(url, {
+      method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: accName.trim(),
@@ -829,13 +847,23 @@ export function FinanceView() {
                         Cierre día {c.closingDay ?? '—'} · Vence día {c.dueDay ?? '—'}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteAccount(c.id)}
-                      class="text-[#8E8E93] hover:text-red-400"
-                    >
-                      <IconTrash className="h-3.5 w-3.5" />
-                    </button>
+                    <div class="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditAccount(c)}
+                        title="Editar tarjeta"
+                        class="text-xs text-[#8E8E93] hover:text-white"
+                      >
+                        ✎
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteAccount(c.id)}
+                        class="text-[#8E8E93] hover:text-red-400"
+                      >
+                        <IconTrash className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
 
                   <div class="grid grid-cols-2 gap-2 rounded-xl border border-[#1F1F24] bg-black p-3 text-xs">
