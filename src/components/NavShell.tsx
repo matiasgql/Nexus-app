@@ -75,7 +75,7 @@ export function NavShell({ currentPath, userName, userRole }: Props) {
     <>
       {/* Desktop Collapsible Sidebar */}
       <aside
-        class={`hidden md:flex md:sticky md:top-0 md:h-screen flex-col border-r border-[#1F1F24] bg-[#0D0D0F] shrink-0 ${
+        class={`hidden md:flex h-full min-h-screen flex-col border-r border-[#1F1F24] bg-[#0D0D0F] shrink-0 ${
           collapsed ? 'w-16' : 'w-60'
         }`}
       >
