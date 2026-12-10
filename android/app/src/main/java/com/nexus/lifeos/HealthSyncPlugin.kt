@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.activity.result.ActivityResultLauncher
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -41,7 +42,7 @@ class HealthSyncPlugin : Plugin() {
                     put("grantedCount", granted.size)
                     put(
                         "hasBackgroundPermission",
-                        granted.contains("android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND")
+                        granted.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
                     )
                 }
                 call.resolve(res)
@@ -73,12 +74,12 @@ class HealthSyncPlugin : Plugin() {
                     put("hasPermissions", granted.isNotEmpty())
                     put(
                         "hasBackgroundPermission",
-                        granted.contains("android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND")
+                        granted.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
                     )
                 }
                 call.resolve(res)
             } catch (t: Throwable) {
-                call.reject("Error checking Health Connect: ${t.message}", t)
+                call.reject("Error checking Health Connect: ${t.message}")
             }
         }
     }
