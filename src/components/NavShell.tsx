@@ -31,11 +31,14 @@ const NAV_ITEMS = [
 ];
 
 export function NavShell({ currentPath, userName, userRole }: Props) {
+  const [activePath, setActivePath] = useState(currentPath);
   const [collapsed, setCollapsed] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
+    const syncPath = () => setActivePath(window.location.pathname);
+    document.addEventListener('astro:page-load', syncPath);
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -46,11 +49,14 @@ export function NavShell({ currentPath, userName, userRole }: Props) {
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('astro:page-load', syncPath);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   const isActive = (href: string) =>
-    href === '/' ? currentPath === '/' : currentPath.startsWith(href);
+    href === '/' ? activePath === '/' : activePath.startsWith(href);
 
   const mobilePrimary = [
     NAV_ITEMS[0], // Hoy
@@ -102,13 +108,13 @@ export function NavShell({ currentPath, userName, userRole }: Props) {
           <button
             type="button"
             onClick={() => setQuickOpen(true)}
-            class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0A84FF] px-3 py-2 text-xs font-medium text-white transition hover:bg-[#0070E0]"
+            class="flex w-full items-center justify-center gap-2 rounded-full bg-[#0A84FF] px-3.5 py-2.5 text-xs font-semibold text-white transition"
           >
             <IconPlus className="h-4 w-4 shrink-0" />
             {!collapsed && (
               <span class="flex flex-1 items-center justify-between">
                 <span>Captura rápida</span>
-                <kbd class="rounded bg-black/25 px-1.5 py-0.5 text-[10px]">⌘K</kbd>
+                <kbd class="rounded-full bg-black/20 px-2 py-0.5 text-[10px]">⌘K</kbd>
               </span>
             )}
           </button>
@@ -121,13 +127,14 @@ export function NavShell({ currentPath, userName, userRole }: Props) {
               <a
                 key={href}
                 href={href}
-                class={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${
+                data-astro-prefetch="viewport"
+                class={`flex items-center gap-3 rounded-full px-3.5 py-2 text-sm transition duration-200 ${
                   active
-                    ? 'bg-[#121215] font-medium text-white border border-[#1F1F24]'
-                    : 'text-[#8E8E93] hover:bg-[#121215]/60 hover:text-[#F4F4F5] border border-transparent'
+                    ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)] shadow-sm'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[#0A84FF]' : ''}`} />
+                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[var(--accent)]' : ''}`} />
                 {!collapsed && <span>{label}</span>}
               </a>
             );

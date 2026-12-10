@@ -12,6 +12,10 @@ export default defineConfig({
     imageService: 'passthrough',
   }),
   integrations: [preact()],
+  prefetch: {
+    prefetchAll: true,
+    defaultStrategy: 'hover',
+  },
   session: {
     driver: 'memory',
   },

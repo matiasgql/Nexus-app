@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { addDaysIso, todayIsoDate } from '../lib/dates';
+import { getCached, setCached } from '../lib/swr-cache';
 import type { HabitDTO } from '../lib/types';
 import { IconPlus, IconTrash } from './Icons';
 
@@ -61,9 +62,9 @@ function HabitHeatmap({
 }
 
 export function HabitsView() {
-  const [habits, setHabits] = useState<HabitDTO[]>([]);
+  const [habits, setHabits] = useState<HabitDTO[]>(() => getCached<{ habits?: HabitDTO[] }>('habits')?.habits ?? []);
   const [today, setToday] = useState(() => todayIsoDate(new Date().getTimezoneOffset()));
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => getCached('habits') === null);
 
   const [name, setName] = useState('');
   const [color, setColor] = useState('#0A84FF');
@@ -76,6 +77,7 @@ export function HabitsView() {
       const res = await fetch(`/api/habits?tzOffset=${tzOffset}`);
       if (res.ok) {
         const d = (await res.json()) as { habits?: HabitDTO[]; today?: string };
+        setCached('habits', d);
         setHabits(d.habits ?? []);
         if (d.today) setToday(d.today);
       }

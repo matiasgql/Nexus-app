@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { addDaysIso, todayIsoDate } from '../lib/dates';
+import { getCached, setCached } from '../lib/swr-cache';
 import type { Priority, ProjectDTO, TaskDTO, TaskStatus } from '../lib/types';
 import { IconPlus, IconTrash } from './Icons';
 
@@ -19,9 +20,9 @@ function priorityPillClass(p: Priority): string {
 }
 
 export function TasksView() {
-  const [tasks, setTasks] = useState<TaskDTO[]>([]);
-  const [projects, setProjects] = useState<ProjectDTO[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [tasks, setTasks] = useState<TaskDTO[]>(() => getCached<{ tasks?: TaskDTO[] }>('tasks')?.tasks ?? []);
+  const [projects, setProjects] = useState<ProjectDTO[]>(() => getCached<{ projects?: ProjectDTO[] }>('projects')?.projects ?? []);
+  const [loading, setLoading] = useState(() => getCached('tasks') === null);
   const [view, setView] = useState<ViewMode>('tabla');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
   const [drawerTaskId, setDrawerTaskId] = useState<string | null>(null);
@@ -55,10 +56,12 @@ export function TasksView() {
       ]);
       if (tRes.ok) {
         const td = (await tRes.json()) as { tasks?: TaskDTO[] };
+        setCached('tasks', td);
         setTasks(td.tasks ?? []);
       }
       if (pRes.ok) {
         const pd = (await pRes.json()) as { projects?: ProjectDTO[] };
+        setCached('projects', pd);
         setProjects(pd.projects ?? []);
       }
     } finally {

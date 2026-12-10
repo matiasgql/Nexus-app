@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { formatMinutesAsHours, todayIsoDate } from '../lib/dates';
 import { isAndroidNative, runNativeHealthSyncNow } from '../lib/native-health';
+import { getCached, setCached } from '../lib/swr-cache';
 import type { HealthSummaryDTO, HealthWorkoutDTO, MoodLogDTO } from '../lib/types';
 import { IconPlus, IconSync } from './Icons';
 
@@ -16,8 +17,8 @@ interface HealthPayload {
 
 export function HealthView() {
   const [range, setRange] = useState<7 | 30 | 90>(30);
-  const [data, setData] = useState<HealthPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<HealthPayload | null>(() => getCached<HealthPayload>('health:summary:30'));
+  const [loading, setLoading] = useState(() => getCached('health:summary:30') === null);
   const [nativeAndroid, setNativeAndroid] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
@@ -43,12 +44,21 @@ export function HealthView() {
   const [mSpo2, setMSpo2] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const key = `health:summary:${range}`;
+    const cached = getCached<HealthPayload>(key);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     const tzOffset = new Date().getTimezoneOffset();
     try {
       const res = await fetch(`/api/health/summary?days=${range}&tzOffset=${tzOffset}`);
       if (res.ok) {
-        setData((await res.json()) as HealthPayload);
+        const json = (await res.json()) as HealthPayload;
+        setCached(key, json);
+        setData(json);
       }
     } finally {
       setLoading(false);

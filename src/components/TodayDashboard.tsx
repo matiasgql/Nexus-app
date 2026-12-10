@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { formatMinutesAsHours } from '../lib/dates';
 import { isAndroidNative, runNativeHealthSyncNow } from '../lib/native-health';
+import { getCached, setCached } from '../lib/swr-cache';
 import type {
   FinanceRecurringDTO,
   HabitDTO,
@@ -110,8 +111,8 @@ function HealthRing({
 }
 
 export function TodayDashboard() {
-  const [data, setData] = useState<DashboardPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DashboardPayload | null>(() => getCached<DashboardPayload>('dashboard'));
+  const [loading, setLoading] = useState(() => getCached<DashboardPayload>('dashboard') === null);
   const [nativeAndroid, setNativeAndroid] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [energy, setEnergy] = useState<number>(3);
@@ -148,6 +149,7 @@ export function TodayDashboard() {
       const res = await fetch(`/api/dashboard?tzOffset=${tzOffset}`);
       if (!res.ok) return;
       const json = (await res.json()) as DashboardPayload;
+      setCached('dashboard', json);
       setData(json);
       if (json.latestMood && json.latestMood.timestamp.slice(0, 10) === json.today) {
         setEnergy(json.latestMood.energyLevel);
@@ -176,6 +178,34 @@ export function TodayDashboard() {
       window.clearInterval(clock);
     };
   }, [load]);
+
+  useEffect(() => {
+    const prefetch = () => {
+      const month = new Date().toISOString().slice(0, 7);
+      const targets: Array<[string, string]> = [
+        ['tasks', '/api/tasks'],
+        [`finance:summary:${month}`, `/api/finance/summary?month=${month}`],
+        ['health:summary:30', '/api/health/summary?days=30'],
+      ];
+      for (const [key, url] of targets) {
+        if (!getCached(key)) {
+          fetch(url)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+              if (d) setCached(key, d);
+            })
+            .catch(() => {});
+        }
+      }
+    };
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    if (ric) {
+      const id = ric(prefetch);
+      return () => (window as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
+    }
+    const t = window.setTimeout(prefetch, 800);
+    return () => window.clearTimeout(t);
+  }, []);
 
   const projectMap = useMemo(() => {
     const m = new Map<string, ProjectDTO>();

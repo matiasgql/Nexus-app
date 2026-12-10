@@ -125,6 +125,10 @@ export function createAuth(env: Env, requestUrl?: string) {
     session: {
       expiresIn: 60 * 60 * 24 * 365, // 365 days
       updateAge: 60 * 60 * 24, // refresh daily on activity
+      cookieCache: {
+        enabled: true,
+        maxAge: 60 * 15, // 15 min local validation without hitting D1
+      },
     },
     advanced: {
       useSecureCookies: isProd,
