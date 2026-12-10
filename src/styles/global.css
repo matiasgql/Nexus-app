@@ -49,6 +49,15 @@
     overscroll-behavior-y: contain;
   }
 
+  astro-island {
+    display: contents;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+
   h1,
   h2,
   h3 {
