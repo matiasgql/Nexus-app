@@ -11,6 +11,7 @@ const updateTaskSchema = z.object({
   priority: z.enum(['alta', 'media', 'baja']).optional(),
   status: z.enum(['incompleto', 'en_progreso', 'completado']).optional(),
   dueDate: z.string().trim().nullable().optional(),
+  goalId: z.string().trim().nullable().optional(),
   goalCurrent: z.number().int().min(0).nullable().optional(),
   goalTarget: z.number().int().min(1).nullable().optional(),
   goalUnit: z.string().trim().max(32).nullable().optional(),

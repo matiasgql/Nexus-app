@@ -162,6 +162,7 @@ export const tasks = sqliteTable(
       .notNull()
       .default('incompleto'),
     dueDate: text('due_date'),
+    goalId: text('goal_id'),
     goalCurrent: integer('goal_current'),
     goalTarget: integer('goal_target'),
     goalUnit: text('goal_unit'),
@@ -475,4 +476,68 @@ export const financeRecurring = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (table) => [index('idx_fin_recurring_user_due').on(table.userId, table.nextDueDate)]
+);
+
+// ============================================================================
+// GOALS & KEY RESULTS (/metas)
+// ============================================================================
+
+export const goals = sqliteTable(
+  'goals',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description'),
+    category: text('category', {
+      enum: ['career', 'finance', 'health', 'projects', 'personal'],
+    })
+      .notNull()
+      .default('personal'),
+    horizon: text('horizon', {
+      enum: ['monthly', 'quarterly', 'annual', 'long_term'],
+    })
+      .notNull()
+      .default('quarterly'),
+    targetDate: text('target_date'),
+    status: text('status', {
+      enum: ['active', 'paused', 'completed', 'archived'],
+    })
+      .notNull()
+      .default('active'),
+    pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
+    color: text('color'),
+    createdAt: text('created_at').notNull(),
+    completedAt: text('completed_at'),
+  },
+  (table) => [index('idx_goals_user_status').on(table.userId, table.status)]
+);
+
+export const goalKeyResults = sqliteTable(
+  'goal_key_results',
+  {
+    id: text('id').primaryKey(),
+    goalId: text('goal_id')
+      .notNull()
+      .references(() => goals.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    metricType: text('metric_type', {
+      enum: ['manual_number', 'tasks_linked', 'habit_streak', 'finance_account'],
+    })
+      .notNull()
+      .default('manual_number'),
+    currentValue: real('current_value').notNull().default(0),
+    targetValue: real('target_value').notNull().default(100),
+    unit: text('unit'),
+    linkedHabitId: text('linked_habit_id'),
+    linkedAccountId: text('linked_account_id'),
+    position: integer('position').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_goal_krs_user_goal').on(table.userId, table.goalId)]
 );

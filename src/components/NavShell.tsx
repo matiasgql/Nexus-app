@@ -8,6 +8,7 @@ import {
   IconNotes,
   IconPlus,
   IconSettings,
+  IconTarget,
   IconTasks,
   IconToday,
 } from './Icons';
@@ -22,6 +23,7 @@ interface Props {
 const NAV_ITEMS = [
   { href: '/', label: 'Hoy', Icon: IconToday },
   { href: '/tasks', label: 'Tareas', Icon: IconTasks },
+  { href: '/metas', label: 'Metas', Icon: IconTarget },
   { href: '/habits', label: 'Hábitos', Icon: IconHabits },
   { href: '/health', label: 'Salud', Icon: IconHealth },
   { href: '/finanzas', label: 'Finanzas', Icon: IconFinance },
@@ -61,14 +63,15 @@ export function NavShell({ currentPath, userName, userRole }: Props) {
   const mobilePrimary = [
     NAV_ITEMS[0], // Hoy
     NAV_ITEMS[1], // Tareas
-    NAV_ITEMS[4], // Finanzas
-    NAV_ITEMS[3], // Salud
+    NAV_ITEMS[5], // Finanzas
+    NAV_ITEMS[4], // Salud
   ];
   const mobileSecondary = [
-    NAV_ITEMS[2], // Hábitos
-    NAV_ITEMS[5], // Calendario
-    NAV_ITEMS[6], // Notas
-    NAV_ITEMS[7], // Ajustes
+    NAV_ITEMS[2], // Metas
+    NAV_ITEMS[3], // Hábitos
+    NAV_ITEMS[6], // Calendario
+    NAV_ITEMS[7], // Notas
+    NAV_ITEMS[8], // Ajustes
   ];
 
   return (

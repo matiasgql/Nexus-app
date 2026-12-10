@@ -108,3 +108,22 @@ export function IconFinance({ className = 'w-5 h-5' }: IconProps): JSX.Element {
     </svg>
   );
 }
+
+
+export function IconTarget({ className = 'w-5 h-5' }: { className?: string }) {
+  return (
+    <svg
+      class={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}

@@ -4,6 +4,7 @@ import { isAndroidNative, runNativeHealthSyncNow } from '../lib/native-health';
 import { getCached, setCached } from '../lib/swr-cache';
 import type {
   FinanceRecurringDTO,
+  GoalDTO,
   HabitDTO,
   HealthSummaryDTO,
   MoodLogDTO,
@@ -804,6 +805,38 @@ export function TodayDashboard() {
               </div>
             )}
           </section>
+
+          {/* Metas Fijadas */}
+          {(data?.pinnedGoals?.length ?? 0) > 0 && (
+            <section class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-semibold text-white">Metas Fijadas</h2>
+                <a href="/metas" class="text-xs text-[#0A84FF] hover:underline">
+                  Ver todas
+                </a>
+              </div>
+              <div class="space-y-2.5">
+                {data!.pinnedGoals!.map((g) => (
+                  <a
+                    key={g.id}
+                    href="/metas"
+                    class="block rounded-xl border border-[#1F1F24] bg-black p-3 hover:border-[#2E2E36]"
+                  >
+                    <div class="flex items-center justify-between text-xs mb-1.5">
+                      <span class="font-medium text-white truncate">{g.title}</span>
+                      <span class="font-semibold tabular-nums text-[#0A84FF]">{g.progress}%</span>
+                    </div>
+                    <div class="h-1.5 w-full overflow-hidden rounded-full bg-[#1F1F24]">
+                      <div
+                        class="h-full rounded-full bg-[#0A84FF]"
+                        style={{ width: `${g.progress}%` }}
+                      />
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Hábitos de Hoy */}
           <section class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 space-y-3 transition-all duration-150">

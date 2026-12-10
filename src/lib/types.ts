@@ -29,6 +29,7 @@ export interface TaskDTO {
   priority: Priority;
   status: TaskStatus;
   dueDate: string | null;
+  goalId: string | null;
   goalCurrent: number | null;
   goalTarget: number | null;
   goalUnit: string | null;
@@ -204,4 +205,48 @@ export interface FinanceRecurringDTO {
   nextDueDate: string;
   active: boolean;
   createdAt: string;
+}
+
+
+export type GoalCategory = 'career' | 'finance' | 'health' | 'projects' | 'personal';
+export type GoalHorizon = 'monthly' | 'quarterly' | 'annual' | 'long_term';
+export type GoalStatus = 'active' | 'paused' | 'completed' | 'archived';
+export type GoalPace = 'on_track' | 'at_risk' | 'behind' | 'completed';
+export type GoalMetricType = 'manual_number' | 'tasks_linked' | 'habit_streak' | 'finance_account';
+
+export interface GoalKeyResultDTO {
+  id: string;
+  goalId: string;
+  userId: string;
+  title: string;
+  metricType: GoalMetricType;
+  currentValue: number;
+  targetValue: number;
+  unit: string | null;
+  linkedHabitId: string | null;
+  linkedAccountId: string | null;
+  position: number;
+  createdAt: string;
+  computedCurrent: number;
+  computedTarget: number;
+  pct: number;
+}
+
+export interface GoalDTO {
+  id: string;
+  userId: string;
+  title: string;
+  description: string | null;
+  category: GoalCategory;
+  horizon: GoalHorizon;
+  targetDate: string | null;
+  status: GoalStatus;
+  pinned: boolean;
+  color: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  progress: number;
+  pace: GoalPace;
+  daysRemaining: number | null;
+  keyResults: GoalKeyResultDTO[];
 }

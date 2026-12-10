@@ -15,6 +15,7 @@ import {
 } from '../../db/schema';
 import { addDaysIso, computeHabitStreaks, todayIsoDate } from '../../lib/dates';
 import { errorJson, json } from '../../lib/http';
+import { getComputedGoals } from '../../lib/goals';
 
 export const GET: APIRoute = async ({ locals, url }) => {
   if (!locals.user) return errorJson('Unauthorized', 401);
@@ -217,8 +218,12 @@ export const GET: APIRoute = async ({ locals, url }) => {
     }
   }
 
+  const allGoals = await getComputedGoals(locals.db, locals.user.id);
+  const pinnedGoals = allGoals.filter((g) => g.pinned && g.status === 'active');
+
   return json({
     today,
+    pinnedGoals,
     user: {
       id: locals.user.id,
       name: locals.user.name,
