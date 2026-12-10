@@ -10,6 +10,7 @@ import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
@@ -124,6 +125,27 @@ object HealthSyncRunner {
         val spo2Samples: MutableList<Double> = mutableListOf()
     )
 
+    private suspend fun <T : Record> readAllRecords(
+        client: HealthConnectClient,
+        recordType: kotlin.reflect.KClass<T>,
+        range: TimeRangeFilter
+    ): List<T> {
+        val all = mutableListOf<T>()
+        var pageToken: String? = null
+        do {
+            val res = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = recordType,
+                    timeRangeFilter = range,
+                    pageToken = pageToken
+                )
+            )
+            all.addAll(res.records)
+            pageToken = res.pageToken
+        } while (pageToken != null)
+        return all
+    }
+
     suspend fun sync(context: Context, daysBack: Int = 7): SyncOutcome {
         val creds = getCredentials(context)
             ?: return SyncOutcome(ok = false, error = "App no vinculada (falta serverUrl/apiKey)")
@@ -154,120 +176,157 @@ object HealthSyncRunner {
         }
 
         // 1. Steps (deduplicated per local day via StepsRecord.COUNT_TOTAL)
-        if (granted.contains(HealthPermission.getReadPermission(StepsRecord::class))) {
-            val todayLocal = LocalDate.now(zone)
-            var d = startDate
-            while (!d.isAfter(todayLocal)) {
-                val dayStart = d.atStartOfDay(zone).toInstant()
-                val dayEnd = if (d == todayLocal) endTime else d.plusDays(1).atStartOfDay(zone).toInstant()
-                val agg = client.aggregate(
-                    AggregateRequest(
-                        metrics = setOf(StepsRecord.COUNT_TOTAL),
-                        timeRangeFilter = TimeRangeFilter.between(dayStart, dayEnd)
+        runCatching {
+            if (granted.contains(HealthPermission.getReadPermission(StepsRecord::class))) {
+                val todayLocal = LocalDate.now(zone)
+                var d = startDate
+                while (!d.isAfter(todayLocal)) {
+                    val dayStart = d.atStartOfDay(zone).toInstant()
+                    val dayEnd = if (d == todayLocal) endTime else d.plusDays(1).atStartOfDay(zone).toInstant()
+                    val agg = client.aggregate(
+                        AggregateRequest(
+                            metrics = setOf(StepsRecord.COUNT_TOTAL),
+                            timeRangeFilter = TimeRangeFilter.between(dayStart, dayEnd)
+                        )
                     )
-                )
-                val totalSteps = agg[StepsRecord.COUNT_TOTAL]
-                if (totalSteps != null && totalSteps > 0L) {
-                    val b = buckets.getOrPut(d.format(dateFmt)) { DailyBucket() }
-                    b.steps = totalSteps
-                    b.hasSteps = true
+                    val totalSteps = agg[StepsRecord.COUNT_TOTAL]
+                    if (totalSteps != null && totalSteps > 0L) {
+                        val b = buckets.getOrPut(d.format(dateFmt)) { DailyBucket() }
+                        b.steps = totalSteps
+                        b.hasSteps = true
+                    }
+                    d = d.plusDays(1)
                 }
-                d = d.plusDays(1)
             }
         }
 
         // 2. Sleep (assign sleep session to the wake-up date = endTime)
-        if (granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
-            val res = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range))
-            for (r in res.records) {
-                val b = bucketFor(r.endTime)
-                val totalMin = Duration.between(r.startTime, r.endTime).toMinutes().toInt()
-                b.sleepTotalMin += totalMin
-                b.hasSleep = true
-                for (stage in r.stages) {
-                    val mins = Duration.between(stage.startTime, stage.endTime).toMinutes().toInt()
-                    when (stage.stage) {
-                        SleepSessionRecord.STAGE_TYPE_DEEP -> b.sleepDeepMin += mins
-                        SleepSessionRecord.STAGE_TYPE_LIGHT,
-                        SleepSessionRecord.STAGE_TYPE_SLEEPING -> b.sleepLightMin += mins
-                        SleepSessionRecord.STAGE_TYPE_REM -> b.sleepRemMin += mins
-                        SleepSessionRecord.STAGE_TYPE_AWAKE,
-                        SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> b.sleepAwakeMin += mins
+        runCatching {
+            if (granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
+                val records = readAllRecords(client, SleepSessionRecord::class, range)
+                for (r in records) {
+                    val b = bucketFor(r.endTime)
+                    val totalMin = Duration.between(r.startTime, r.endTime).toMinutes().toInt()
+                    b.sleepTotalMin += totalMin
+                    b.hasSleep = true
+                    for (stage in r.stages) {
+                        val mins = Duration.between(stage.startTime, stage.endTime).toMinutes().toInt()
+                        when (stage.stage) {
+                            SleepSessionRecord.STAGE_TYPE_DEEP -> b.sleepDeepMin += mins
+                            SleepSessionRecord.STAGE_TYPE_LIGHT,
+                            SleepSessionRecord.STAGE_TYPE_SLEEPING -> b.sleepLightMin += mins
+                            SleepSessionRecord.STAGE_TYPE_REM -> b.sleepRemMin += mins
+                            SleepSessionRecord.STAGE_TYPE_AWAKE,
+                            SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> b.sleepAwakeMin += mins
+                        }
                     }
                 }
             }
         }
 
-        // 3. Heart Rate
-        if (granted.contains(HealthPermission.getReadPermission(HeartRateRecord::class))) {
-            val res = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range))
-            for (r in res.records) {
-                for (s in r.samples) {
-                    bucketFor(s.time).hrSamples.add(s.beatsPerMinute)
+        // 3. Heart Rate (paginated; also kept for workout avgHr)
+        val allHrSamples = mutableListOf<Pair<Instant, Long>>()
+        runCatching {
+            if (granted.contains(HealthPermission.getReadPermission(HeartRateRecord::class))) {
+                val records = readAllRecords(client, HeartRateRecord::class, range)
+                for (r in records) {
+                    for (s in r.samples) {
+                        allHrSamples.add(s.time to s.beatsPerMinute)
+                        bucketFor(s.time).hrSamples.add(s.beatsPerMinute)
+                    }
                 }
             }
         }
 
         // 4. Resting Heart Rate
-        if (granted.contains(HealthPermission.getReadPermission(RestingHeartRateRecord::class))) {
-            val res = client.readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, range))
-            for (r in res.records) {
-                bucketFor(r.time).hrRestingSamples.add(r.beatsPerMinute)
+        runCatching {
+            if (granted.contains(HealthPermission.getReadPermission(RestingHeartRateRecord::class))) {
+                val records = readAllRecords(client, RestingHeartRateRecord::class, range)
+                for (r in records) {
+                    bucketFor(r.time).hrRestingSamples.add(r.beatsPerMinute)
+                }
             }
         }
 
         // 5. Active Calories
-        if (granted.contains(HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class))) {
-            val res = client.readRecords(ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, range))
-            for (r in res.records) {
-                val b = bucketFor(r.endTime)
-                b.activeCalories += r.energy.inKilocalories
-                b.hasActiveCal = true
+        val activeCalRecords = mutableListOf<ActiveCaloriesBurnedRecord>()
+        runCatching {
+            if (granted.contains(HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class))) {
+                val records = readAllRecords(client, ActiveCaloriesBurnedRecord::class, range)
+                activeCalRecords.addAll(records)
+                for (r in records) {
+                    val b = bucketFor(r.endTime)
+                    b.activeCalories += r.energy.inKilocalories
+                    b.hasActiveCal = true
+                }
             }
         }
 
         // 6. Total Calories
-        if (granted.contains(HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class))) {
-            val res = client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range))
-            for (r in res.records) {
-                val b = bucketFor(r.endTime)
-                b.totalCalories += r.energy.inKilocalories
-                b.hasTotalCal = true
+        runCatching {
+            if (granted.contains(HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class))) {
+                val records = readAllRecords(client, TotalCaloriesBurnedRecord::class, range)
+                for (r in records) {
+                    val b = bucketFor(r.endTime)
+                    b.totalCalories += r.energy.inKilocalories
+                    b.hasTotalCal = true
+                }
             }
         }
 
         // 7. Distance
-        if (granted.contains(HealthPermission.getReadPermission(DistanceRecord::class))) {
-            val res = client.readRecords(ReadRecordsRequest(DistanceRecord::class, range))
-            for (r in res.records) {
-                val b = bucketFor(r.endTime)
-                b.distanceMeters += r.distance.inMeters
-                b.hasDistance = true
+        val distanceRecords = mutableListOf<DistanceRecord>()
+        runCatching {
+            if (granted.contains(HealthPermission.getReadPermission(DistanceRecord::class))) {
+                val records = readAllRecords(client, DistanceRecord::class, range)
+                distanceRecords.addAll(records)
+                for (r in records) {
+                    val b = bucketFor(r.endTime)
+                    b.distanceMeters += r.distance.inMeters
+                    b.hasDistance = true
+                }
             }
         }
 
         // 8. SpO2
-        if (granted.contains(HealthPermission.getReadPermission(OxygenSaturationRecord::class))) {
-            val res = client.readRecords(ReadRecordsRequest(OxygenSaturationRecord::class, range))
-            for (r in res.records) {
-                bucketFor(r.time).spo2Samples.add(r.percentage.value)
+        runCatching {
+            if (granted.contains(HealthPermission.getReadPermission(OxygenSaturationRecord::class))) {
+                val records = readAllRecords(client, OxygenSaturationRecord::class, range)
+                for (r in records) {
+                    bucketFor(r.time).spo2Samples.add(r.percentage.value)
+                }
             }
         }
 
         // 9. Workouts
         val workoutsArray = JSONArray()
-        if (granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
-            val res = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range))
-            for (r in res.records) {
-                val durMin = Duration.between(r.startTime, r.endTime).toMinutes().toInt()
-                val obj = JSONObject().apply {
-                    put("externalId", r.metadata.id)
-                    put("type", exerciseTypeName(r.exerciseType))
-                    put("startTime", r.startTime.toString())
-                    put("endTime", r.endTime.toString())
-                    put("durationMinutes", durMin.coerceAtLeast(0))
+        runCatching {
+            if (granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
+                val records = readAllRecords(client, ExerciseSessionRecord::class, range)
+                for (r in records) {
+                    val durMin = Duration.between(r.startTime, r.endTime).toMinutes().toInt()
+                    val sessionHr = allHrSamples
+                        .filter { (t, _) -> !t.isBefore(r.startTime) && !t.isAfter(r.endTime) }
+                        .map { it.second }
+                    val sessionCal = activeCalRecords
+                        .filter { !it.endTime.isBefore(r.startTime) && !it.startTime.isAfter(r.endTime) }
+                        .sumOf { it.energy.inKilocalories }
+                    val sessionDist = distanceRecords
+                        .filter { !it.endTime.isBefore(r.startTime) && !it.startTime.isAfter(r.endTime) }
+                        .sumOf { it.distance.inMeters }
+
+                    val obj = JSONObject().apply {
+                        put("externalId", r.metadata.id)
+                        put("type", exerciseTypeName(r.exerciseType))
+                        put("startTime", r.startTime.toString())
+                        put("endTime", r.endTime.toString())
+                        put("durationMinutes", durMin.coerceAtLeast(0))
+                        if (sessionCal > 0.0) put("calories", sessionCal)
+                        if (sessionDist > 0.0) put("distanceMeters", sessionDist)
+                        if (sessionHr.isNotEmpty()) put("avgHr", sessionHr.average().toInt())
+                    }
+                    workoutsArray.put(obj)
                 }
-                workoutsArray.put(obj)
             }
         }
 
@@ -284,12 +343,17 @@ object HealthSyncRunner {
                     put("sleepAwakeMinutes", b.sleepAwakeMin)
                 }
                 if (b.hrSamples.isNotEmpty()) {
-                    put("hrAvg", b.hrSamples.average())
+                    put("hrAvg", Math.round(b.hrSamples.average()).toDouble())
                     put("hrMin", b.hrSamples.min().toInt())
                     put("hrMax", b.hrSamples.max().toInt())
                 }
                 if (b.hrRestingSamples.isNotEmpty()) {
                     put("hrResting", b.hrRestingSamples.average().toInt())
+                } else if (b.hrSamples.isNotEmpty()) {
+                    // Fallback for Mi Fitness / Redmi Watch: 10th percentile (average of lowest 10% samples)
+                    val sorted = b.hrSamples.sorted()
+                    val count = maxOf(1, sorted.size / 10)
+                    put("hrResting", sorted.take(count).average().toInt())
                 }
                 if (b.hasActiveCal) put("activeCalories", b.activeCalories)
                 if (b.hasTotalCal) put("totalCalories", b.totalCalories)
@@ -335,16 +399,16 @@ object HealthSyncRunner {
     }
 
     private fun exerciseTypeName(code: Int): String = when (code) {
-        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "Running"
-        ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "Walking"
-        ExerciseSessionRecord.EXERCISE_TYPE_BIKING -> "Cycling"
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "Correr"
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "Caminar"
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING -> "Ciclismo"
         ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL,
-        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "Swimming"
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "Natación"
         ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
-        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "Strength"
+        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "Pesas"
         ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> "Yoga"
-        ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "Hiking"
+        ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "Senderismo"
         ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "HIIT"
-        else -> "Workout"
+        else -> "Otro"
     }
 }
