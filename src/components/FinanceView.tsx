@@ -109,6 +109,9 @@ export function FinanceView() {
   const [editingTxId, setEditingTxId] = useState<string | null>(null);
   const [accModalOpen, setAccModalOpen] = useState(false);
   const [editingAccId, setEditingAccId] = useState<string | null>(null);
+  const [advanceTx, setAdvanceTx] = useState<FinanceTransactionDTO | null>(null);
+  const [advanceCount, setAdvanceCount] = useState('1');
+  const [advanceError, setAdvanceError] = useState('');
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [recModalOpen, setRecModalOpen] = useState(false);
   const [payCardModal, setPayCardModal] = useState<FinanceAccountDTO | null>(null);
@@ -321,6 +324,27 @@ export function FinanceView() {
     setTransactions((prev) => prev.filter((t) => t.id !== id));
     await fetch(`/api/finance/transactions/${id}`, { method: 'DELETE' });
     loadAll();
+  };
+
+  const submitAdvance = async (e: Event) => {
+    e.preventDefault();
+    if (!advanceTx) return;
+    setAdvanceError('');
+    const res = await fetch(`/api/finance/transactions/${advanceTx.id}/advance`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        targetMonth: month,
+        count: Math.max(1, parseInt(advanceCount, 10) || 1),
+      }),
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      setAdvanceError(err.error || 'No se pudieron adelantar cuotas');
+      return;
+    }
+    setAdvanceTx(null);
+    await loadAll();
   };
 
   const openNewAccount = (presetType: FinanceAccountType = 'bank') => {
@@ -1394,6 +1418,19 @@ export function FinanceView() {
                               Cuota {tx.installmentCurrent}/{tx.installmentTotal}
                             </span>
                           )}
+                          {tx.installmentGroupId && !tx.isPaid && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAdvanceTx(tx);
+                                setAdvanceCount('1');
+                                setAdvanceError('');
+                              }}
+                              class="rounded-full border border-[#1F1F24] px-2 py-0.5 text-[10px] text-[#8E8E93] hover:text-white"
+                            >
+                              Adelantar
+                            </button>
+                          )}
                           {tx.tags.map((tag) => (
                             <span
                               key={tag}
@@ -1750,6 +1787,55 @@ export function FinanceView() {
         </div>
       )}
 
+      {advanceTx && (
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAdvanceTx(null);
+          }}
+        >
+          <form
+            onSubmit={submitAdvance}
+            class="w-full max-w-sm rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-5 space-y-4 text-xs"
+          >
+            <div>
+              <h3 class="text-sm font-semibold text-white">Adelantar cuotas</h3>
+              <p class="mt-0.5 text-[#8E8E93]">
+                Traé cuotas futuras de <span class="text-white">{advanceTx.title}</span> al resumen de{' '}
+                <span class="font-medium text-[#0A84FF]">{month}</span>.
+              </p>
+            </div>
+            <div>
+              <label class="mb-1 block text-[#8E8E93]">Cantidad de cuotas a adelantar</label>
+              <input
+                type="number"
+                min="1"
+                max="48"
+                value={advanceCount}
+                onInput={(e) => setAdvanceCount((e.target as HTMLInputElement).value)}
+                class="w-full rounded-xl border border-[#1F1F24] bg-black px-3 py-2 text-white"
+              />
+            </div>
+            {advanceError && <p class="text-red-400">{advanceError}</p>}
+            <div class="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAdvanceTx(null)}
+                class="rounded-full border border-[#1F1F24] px-3.5 py-1.5 text-[#8E8E93]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                class="rounded-full bg-[#0A84FF] px-4 py-1.5 font-semibold text-white"
+              >
+                Adelantar a {month}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Pay Statement Modal */}
       {payCardModal && (
         <div
@@ -1956,6 +2042,55 @@ export function FinanceView() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {advanceTx && (
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAdvanceTx(null);
+          }}
+        >
+          <form
+            onSubmit={submitAdvance}
+            class="w-full max-w-sm rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-5 space-y-4 text-xs"
+          >
+            <div>
+              <h3 class="text-sm font-semibold text-white">Adelantar cuotas</h3>
+              <p class="mt-0.5 text-[#8E8E93]">
+                Traé cuotas futuras de <span class="text-white">{advanceTx.title}</span> al resumen de{' '}
+                <span class="font-medium text-[#0A84FF]">{month}</span>.
+              </p>
+            </div>
+            <div>
+              <label class="mb-1 block text-[#8E8E93]">Cantidad de cuotas a adelantar</label>
+              <input
+                type="number"
+                min="1"
+                max="48"
+                value={advanceCount}
+                onInput={(e) => setAdvanceCount((e.target as HTMLInputElement).value)}
+                class="w-full rounded-xl border border-[#1F1F24] bg-black px-3 py-2 text-white"
+              />
+            </div>
+            {advanceError && <p class="text-red-400">{advanceError}</p>}
+            <div class="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAdvanceTx(null)}
+                class="rounded-full border border-[#1F1F24] px-3.5 py-1.5 text-[#8E8E93]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                class="rounded-full bg-[#0A84FF] px-4 py-1.5 font-semibold text-white"
+              >
+                Adelantar a {month}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
@@ -2167,6 +2302,55 @@ export function FinanceView() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {advanceTx && (
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAdvanceTx(null);
+          }}
+        >
+          <form
+            onSubmit={submitAdvance}
+            class="w-full max-w-sm rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-5 space-y-4 text-xs"
+          >
+            <div>
+              <h3 class="text-sm font-semibold text-white">Adelantar cuotas</h3>
+              <p class="mt-0.5 text-[#8E8E93]">
+                Traé cuotas futuras de <span class="text-white">{advanceTx.title}</span> al resumen de{' '}
+                <span class="font-medium text-[#0A84FF]">{month}</span>.
+              </p>
+            </div>
+            <div>
+              <label class="mb-1 block text-[#8E8E93]">Cantidad de cuotas a adelantar</label>
+              <input
+                type="number"
+                min="1"
+                max="48"
+                value={advanceCount}
+                onInput={(e) => setAdvanceCount((e.target as HTMLInputElement).value)}
+                class="w-full rounded-xl border border-[#1F1F24] bg-black px-3 py-2 text-white"
+              />
+            </div>
+            {advanceError && <p class="text-red-400">{advanceError}</p>}
+            <div class="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAdvanceTx(null)}
+                class="rounded-full border border-[#1F1F24] px-3.5 py-1.5 text-[#8E8E93]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                class="rounded-full bg-[#0A84FF] px-4 py-1.5 font-semibold text-white"
+              >
+                Adelantar a {month}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
