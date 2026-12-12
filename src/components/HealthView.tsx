@@ -424,7 +424,7 @@ export function HealthView() {
           </div>
 
           {/* Steps Bar Chart SVG */}
-          <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4">
+          <div class="overflow-hidden rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4">
             <div class="mb-3 flex items-center justify-between gap-2">
               <div>
                 <h2 class="text-sm font-medium text-white">Pasos diarios</h2>
