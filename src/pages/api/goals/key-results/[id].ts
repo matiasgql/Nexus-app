@@ -5,6 +5,7 @@ import { goalKeyResults } from '../../../../db/schema';
 import { errorJson, json, parseBody } from '../../../../lib/http';
 
 const patchKrSchema = z.object({
+  startValue: z.number().nullable().optional(),
   currentValue: z.number().optional(),
   targetValue: z.number().positive().optional(),
   title: z.string().trim().min(1).max(120).optional(),

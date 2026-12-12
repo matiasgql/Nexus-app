@@ -83,6 +83,7 @@ export interface HealthSummaryDTO {
   totalCalories: number | null;
   distanceMeters: number | null;
   spo2Avg: number | null;
+  weightKg: number | null;
   syncedAt: string;
 }
 
@@ -212,7 +213,18 @@ export type GoalCategory = 'career' | 'finance' | 'health' | 'projects' | 'perso
 export type GoalHorizon = 'monthly' | 'quarterly' | 'annual' | 'long_term';
 export type GoalStatus = 'active' | 'paused' | 'completed' | 'archived';
 export type GoalPace = 'on_track' | 'at_risk' | 'behind' | 'completed';
-export type GoalMetricType = 'manual_number' | 'tasks_linked' | 'habit_streak' | 'finance_account';
+export type GoalMetricType =
+  | 'manual_number'
+  | 'tasks_linked'
+  | 'project_progress'
+  | 'habit_streak'
+  | 'finance_account'
+  | 'finance_savings_total'
+  | 'health_weight'
+  | 'health_steps_total'
+  | 'health_steps_avg'
+  | 'health_workouts_count'
+  | 'health_sleep_avg';
 
 export interface GoalKeyResultDTO {
   id: string;
@@ -220,15 +232,20 @@ export interface GoalKeyResultDTO {
   userId: string;
   title: string;
   metricType: GoalMetricType;
+  startValue: number | null;
   currentValue: number;
   targetValue: number;
   unit: string | null;
   linkedHabitId: string | null;
   linkedAccountId: string | null;
+  linkedProjectId: string | null;
   position: number;
   createdAt: string;
   computedCurrent: number;
   computedTarget: number;
+  computedStart: number | null;
+  hasLiveData: boolean;
+  linkedLabel: string | null;
   pct: number;
 }
 

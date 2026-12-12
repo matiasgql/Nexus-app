@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { formatMinutesAsHours, todayIsoDate } from '../lib/dates';
 import { isAndroidNative, runNativeHealthSyncNow } from '../lib/native-health';
-import { getCached, setCached } from '../lib/swr-cache';
-import type { HealthSummaryDTO, HealthWorkoutDTO, MoodLogDTO } from '../lib/types';
+import { getCached, invalidateCachePrefix, setCached } from '../lib/swr-cache';
+import type { GoalDTO, HealthSummaryDTO, HealthWorkoutDTO, MoodLogDTO } from '../lib/types';
 import { IconPlus, IconSync } from './Icons';
 
 interface HealthPayload {
@@ -50,6 +50,8 @@ export function HealthView() {
   const [mHrRest, setMHrRest] = useState('');
   const [mCal, setMCal] = useState('');
   const [mSpo2, setMSpo2] = useState('');
+  const [mWeightKg, setMWeightKg] = useState('');
+  const [healthGoals, setHealthGoals] = useState<GoalDTO[]>([]);
 
   const load = useCallback(async () => {
     const key = `health:summary:${range}`;
@@ -62,11 +64,25 @@ export function HealthView() {
     }
     const tzOffset = new Date().getTimezoneOffset();
     try {
-      const res = await fetch(`/api/health/summary?days=${range}&tzOffset=${tzOffset}`);
+      const [res, gRes] = await Promise.all([
+        fetch(`/api/health/summary?days=${range}&tzOffset=${tzOffset}`),
+        fetch('/api/goals'),
+      ]);
       if (res.ok) {
         const json = (await res.json()) as HealthPayload;
         setCached(key, json);
         setData(json);
+      }
+      if (gRes.ok) {
+        const gd = (await gRes.json()) as { goals?: GoalDTO[] };
+        setHealthGoals(
+          (gd.goals ?? []).filter(
+            (g) =>
+              g.status === 'active' &&
+              (g.category === 'health' ||
+                g.keyResults.some((kr) => kr.metricType.startsWith('health_')))
+          )
+        );
       }
     } finally {
       setLoading(false);
@@ -105,6 +121,7 @@ export function HealthView() {
             hrResting: mHrRest ? parseInt(mHrRest, 10) : undefined,
             activeCalories: mCal ? parseFloat(mCal) : undefined,
             spo2Avg: mSpo2 ? parseFloat(mSpo2) : undefined,
+            weightKg: mWeightKg ? parseFloat(mWeightKg) : undefined,
           },
         ],
         workouts: [],
@@ -112,12 +129,28 @@ export function HealthView() {
     });
     if (res.ok) {
       setManualOpen(false);
+      setMWeightKg('');
+      invalidateCachePrefix('goals');
+      invalidateCachePrefix('dashboard');
       await load();
     }
   };
 
   const summaries = data?.summaries ?? [];
   const latest = summaries.length > 0 ? summaries[summaries.length - 1] : null;
+  const weightSummaries = useMemo(
+    () => summaries.filter((s) => s.weightKg != null && s.weightKg > 0),
+    [summaries]
+  );
+  const latestWeight =
+    weightSummaries.length > 0 ? weightSummaries[weightSummaries.length - 1].weightKg! : null;
+  const weightDelta =
+    weightSummaries.length >= 2
+      ? Math.round(
+          (weightSummaries[weightSummaries.length - 1].weightKg! - weightSummaries[0].weightKg!) *
+            10
+        ) / 10
+      : null;
 
   const avgSteps = useMemo(() => {
     const valid = summaries.filter((s) => s.steps != null);
@@ -241,7 +274,7 @@ export function HealthView() {
       </div>
 
       {/* KPI & Records Row */}
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 transition-all duration-150 hover:border-[#2E2E36]">
           <div class="flex items-center justify-between gap-1">
             <p class="text-xs text-[#8E8E93]">Promedio pasos ({range}d)</p>
@@ -316,7 +349,55 @@ export function HealthView() {
             Activas: {latest?.activeCalories ? `${Math.round(latest.activeCalories)} kcal` : '—'}
           </p>
         </div>
+        <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 transition-all duration-150 hover:border-[#2E2E36]">
+          <div class="flex items-center justify-between gap-1">
+            <p class="text-xs text-[#8E8E93]">Peso (Health)</p>
+            {weightDelta !== null && (
+              <span class="rounded-full bg-[#0A84FF]/15 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[#0A84FF]">
+                {weightDelta > 0 ? '+' : ''}
+                {weightDelta} kg
+              </span>
+            )}
+          </div>
+          <p class="mt-1 text-2xl font-semibold tabular-nums text-white">
+            {latestWeight !== null ? `${latestWeight.toFixed(1)} kg` : '—'}
+          </p>
+          <p class="mt-1 text-[11px] text-[#8E8E93]">
+            {latestWeight !== null ? 'Health Connect / Manual' : 'Cargalo en + Carga manual'}
+          </p>
+        </div>
       </div>
+
+      {/* Linked Health Goals */}
+      {healthGoals.length > 0 && (
+        <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+              Metas de Salud vinculadas
+            </h2>
+            <a href="/metas" class="text-xs text-[#0A84FF] hover:underline">
+              Gestionar en Metas →
+            </a>
+          </div>
+          <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {healthGoals.map((g) => (
+              <a
+                key={g.id}
+                href="/metas"
+                class="rounded-xl border border-[#1F1F24] bg-black p-3 space-y-1.5 hover:border-[#0A84FF]/40"
+              >
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="font-medium text-white truncate">{g.title}</span>
+                  <span class="font-semibold tabular-nums text-[#0A84FF]">{g.progress}%</span>
+                </div>
+                <div class="h-1.5 w-full overflow-hidden rounded-full bg-[#1F1F24]">
+                  <div class="h-full rounded-full bg-[#0A84FF]" style={{ width: `${g.progress}%` }} />
+                </div>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div key="health-loading" class="h-64 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
@@ -747,6 +828,19 @@ export function HealthView() {
                     value={mSpo2}
                     onInput={(e) => setMSpo2((e.target as HTMLInputElement).value)}
                     placeholder="98"
+                    class="w-full rounded-xl border border-[#1F1F24] bg-black px-3 py-2 text-white"
+                  />
+                </div>
+                <div class="col-span-2">
+                  <label class="mb-1 block text-[#8E8E93]">Peso corporal (kg)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={20}
+                    max={400}
+                    value={mWeightKg}
+                    onInput={(e) => setMWeightKg((e.target as HTMLInputElement).value)}
+                    placeholder="ej. 78.5"
                     class="w-full rounded-xl border border-[#1F1F24] bg-black px-3 py-2 text-white"
                   />
                 </div>

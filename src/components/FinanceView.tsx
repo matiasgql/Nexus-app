@@ -9,6 +9,7 @@ import type {
   FinanceRecurringDTO,
   FinanceTransactionDTO,
   FinanceTxType,
+  GoalDTO,
   ProjectDTO,
 } from '../lib/types';
 import { IconPlus, IconTrash } from './Icons';
@@ -94,6 +95,7 @@ export function FinanceView() {
   const [summary, setSummary] = useState<FinanceSummaryPayload | null>(null);
   const [transactions, setTransactions] = useState<FinanceTransactionDTO[]>([]);
   const [projects, setProjects] = useState<ProjectDTO[]>([]);
+  const [financeGoals, setFinanceGoals] = useState<GoalDTO[]>([]);
   const [hoveredDonutId, setHoveredDonutId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -176,10 +178,11 @@ export function FinanceView() {
     if (searchQ.trim()) params.set('q', searchQ.trim());
 
     try {
-      const [sRes, tRes, pRes] = await Promise.all([
+      const [sRes, tRes, pRes, gRes] = await Promise.all([
         fetch(`/api/finance/summary?month=${month}&tzOffset=${tzOffset}`),
         fetch(`/api/finance/transactions?${params.toString()}`),
         fetch('/api/projects'),
+        fetch('/api/goals'),
       ]);
       if (sRes.ok) {
         const sData = (await sRes.json()) as FinanceSummaryPayload;
@@ -194,6 +197,17 @@ export function FinanceView() {
       if (pRes.ok) {
         const pData = (await pRes.json()) as { projects?: ProjectDTO[] };
         setProjects(pData.projects ?? []);
+      }
+      if (gRes.ok) {
+        const gData = (await gRes.json()) as { goals?: GoalDTO[] };
+        setFinanceGoals(
+          (gData.goals ?? []).filter(
+            (g) =>
+              g.status === 'active' &&
+              (g.category === 'finance' ||
+                g.keyResults.some((kr) => kr.metricType.startsWith('finance_')))
+          )
+        );
       }
     } finally {
       setLoading(false);
@@ -753,6 +767,37 @@ export function FinanceView() {
           </p>
         </div>
       </div>
+
+      {/* Linked Savings / Finance Goals */}
+      {financeGoals.length > 0 && (
+        <section class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+              Metas de Ahorro vinculadas
+            </h2>
+            <a href="/metas" class="text-xs text-[#0A84FF] hover:underline">
+              Gestionar en Metas →
+            </a>
+          </div>
+          <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {financeGoals.map((g) => (
+              <a
+                key={g.id}
+                href="/metas"
+                class="rounded-xl border border-[#1F1F24] bg-black p-3 space-y-1.5 hover:border-[#0A84FF]/40"
+              >
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="font-medium text-white truncate">{g.title}</span>
+                  <span class="font-semibold tabular-nums text-[#0A84FF]">{g.progress}%</span>
+                </div>
+                <div class="h-1.5 w-full overflow-hidden rounded-full bg-[#1F1F24]">
+                  <div class="h-full rounded-full bg-[#0A84FF]" style={{ width: `${g.progress}%` }} />
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Liquid Accounts */}
       <section class="space-y-3">

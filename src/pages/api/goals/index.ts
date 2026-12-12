@@ -1,19 +1,19 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { goalKeyResults, goals } from '../../../db/schema';
-import { getComputedGoals } from '../../../lib/goals';
+import { GOAL_METRIC_TYPES, getComputedGoals } from '../../../lib/goals';
 import { errorJson, json, parseBody } from '../../../lib/http';
 
 const keyResultInputSchema = z.object({
   title: z.string().trim().min(1).max(120),
-  metricType: z
-    .enum(['manual_number', 'tasks_linked', 'habit_streak', 'finance_account'])
-    .default('manual_number'),
+  metricType: z.enum(GOAL_METRIC_TYPES).default('manual_number'),
+  startValue: z.number().nullable().optional(),
   currentValue: z.number().default(0),
   targetValue: z.number().positive().default(100),
   unit: z.string().trim().max(24).nullable().optional(),
   linkedHabitId: z.string().trim().nullable().optional(),
   linkedAccountId: z.string().trim().nullable().optional(),
+  linkedProjectId: z.string().trim().nullable().optional(),
 });
 
 const createGoalSchema = z.object({
@@ -71,11 +71,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
     userId: locals.user!.id,
     title: kr.title,
     metricType: kr.metricType,
+    startValue: kr.startValue ?? null,
     currentValue: kr.currentValue,
     targetValue: kr.targetValue,
     unit: kr.unit ?? null,
     linkedHabitId: kr.linkedHabitId ?? null,
     linkedAccountId: kr.linkedAccountId ?? null,
+    linkedProjectId: kr.linkedProjectId ?? null,
     position: idx,
     createdAt: now,
   }));

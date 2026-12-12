@@ -15,6 +15,7 @@ import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -55,7 +56,8 @@ object HealthSyncRunner {
         HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(DistanceRecord::class),
         HealthPermission.getReadPermission(ExerciseSessionRecord::class),
-        HealthPermission.getReadPermission(OxygenSaturationRecord::class)
+        HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+        HealthPermission.getReadPermission(WeightRecord::class)
     )
 
     fun allPermissions(client: HealthConnectClient): Set<String> {
@@ -122,7 +124,9 @@ object HealthSyncRunner {
         var hasTotalCal: Boolean = false,
         var distanceMeters: Double = 0.0,
         var hasDistance: Boolean = false,
-        val spo2Samples: MutableList<Double> = mutableListOf()
+        val spo2Samples: MutableList<Double> = mutableListOf(),
+        var weightKg: Double? = null,
+        var weightTime: Instant? = null
     )
 
     private suspend fun <T : Record> readAllRecords(
@@ -298,6 +302,21 @@ object HealthSyncRunner {
             }
         }
 
+        // 8b. Weight (latest measurement per day in kg)
+        runCatching {
+            if (granted.contains(HealthPermission.getReadPermission(WeightRecord::class))) {
+                val records = readAllRecords(client, WeightRecord::class, range)
+                for (r in records) {
+                    val b = bucketFor(r.time)
+                    val kg = r.weight.inKilograms
+                    if (kg > 0 && (b.weightTime == null || r.time.isAfter(b.weightTime))) {
+                        b.weightKg = Math.round(kg * 10.0) / 10.0
+                        b.weightTime = r.time
+                    }
+                }
+            }
+        }
+
         // 9. Workouts
         val workoutsArray = JSONArray()
         runCatching {
@@ -359,6 +378,7 @@ object HealthSyncRunner {
                 if (b.hasTotalCal) put("totalCalories", b.totalCalories)
                 if (b.hasDistance) put("distanceMeters", b.distanceMeters)
                 if (b.spo2Samples.isNotEmpty()) put("spo2Avg", b.spo2Samples.average())
+                if (b.weightKg != null) put("weightKg", b.weightKg)
             }
             summariesArray.put(obj)
         }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { addDaysIso, todayIsoDate } from '../lib/dates';
-import { getCached, setCached } from '../lib/swr-cache';
-import type { Priority, ProjectDTO, TaskDTO, TaskStatus } from '../lib/types';
+import { getCached, invalidateCachePrefix, setCached } from '../lib/swr-cache';
+import type { GoalDTO, Priority, ProjectDTO, TaskDTO, TaskStatus } from '../lib/types';
 import { IconPlus, IconTrash } from './Icons';
 
 type ViewMode = 'tabla' | 'hoy' | '7dias' | 'proyectos' | 'kanban';
@@ -22,6 +22,7 @@ function priorityPillClass(p: Priority): string {
 export function TasksView() {
   const [tasks, setTasks] = useState<TaskDTO[]>([]);
   const [projects, setProjects] = useState<ProjectDTO[]>([]);
+  const [goalsList, setGoalsList] = useState<GoalDTO[]>([]);
   const [loading, setLoading] = useState(true);
 
   useLayoutEffect(() => {
@@ -46,6 +47,7 @@ export function TasksView() {
   const [newPriority, setNewPriority] = useState<Priority>('media');
   const [newDue, setNewDue] = useState('');
   const [newProjectId, setNewProjectId] = useState('');
+  const [newGoalId, setNewGoalId] = useState('');
   const [newGoalTarget, setNewGoalTarget] = useState('');
 
   // New project state
@@ -62,9 +64,10 @@ export function TasksView() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [tRes, pRes] = await Promise.all([
+      const [tRes, pRes, gRes] = await Promise.all([
         fetch('/api/tasks'),
         fetch('/api/projects'),
+        fetch('/api/goals'),
       ]);
       if (tRes.ok) {
         const td = (await tRes.json()) as { tasks?: TaskDTO[] };
@@ -75,6 +78,10 @@ export function TasksView() {
         const pd = (await pRes.json()) as { projects?: ProjectDTO[] };
         setCached('projects', pd);
         setProjects(pd.projects ?? []);
+      }
+      if (gRes.ok) {
+        const gd = (await gRes.json()) as { goals?: GoalDTO[] };
+        setGoalsList((gd.goals ?? []).filter((g) => g.status === 'active'));
       }
     } finally {
       setLoading(false);
@@ -126,6 +133,7 @@ export function TasksView() {
       priority: newPriority,
       dueDate: newDue || null,
       projectId: newProjectId || null,
+      goalId: newGoalId || null,
       goalTarget: goalTargetNum && goalTargetNum > 0 ? goalTargetNum : null,
       goalCurrent: goalTargetNum && goalTargetNum > 0 ? 0 : null,
     };
@@ -140,6 +148,7 @@ export function TasksView() {
       priority: payload.priority,
       status: 'incompleto',
       dueDate: payload.dueDate,
+      goalId: payload.goalId,
       goalCurrent: payload.goalCurrent,
       goalTarget: payload.goalTarget,
       goalUnit: null,
@@ -160,6 +169,7 @@ export function TasksView() {
     if (res.ok) {
       const { task } = (await res.json()) as { task: TaskDTO };
       setTasks((prev) => prev.map((t) => (t.id === tempId ? task : t)));
+      invalidateCachePrefix('goals');
     }
   };
 
@@ -526,6 +536,20 @@ export function TasksView() {
             </option>
           ))}
         </select>
+        {goalsList.length > 0 && (
+          <select
+            value={newGoalId}
+            onChange={(e) => setNewGoalId((e.target as HTMLSelectElement).value)}
+            class="rounded-xl border border-[#1F1F24] bg-black px-2.5 py-2 text-xs text-[#8E8E93] focus:outline-none"
+          >
+            <option value="">Sin meta</option>
+            {goalsList.map((g) => (
+              <option key={g.id} value={g.id}>
+                🎯 {g.title}
+              </option>
+            ))}
+          </select>
+        )}
         <input
           type="number"
           min={1}
@@ -964,6 +988,29 @@ export function TasksView() {
                   </select>
                 </div>
               </div>
+
+              {goalsList.length > 0 && (
+                <div>
+                  <label class="mb-1 block text-xs text-[#8E8E93]">Meta vinculada</label>
+                  <select
+                    value={drawerTask.goalId ?? ''}
+                    onChange={(e) => {
+                      patchTask(drawerTask.id, {
+                        goalId: (e.target as HTMLSelectElement).value || null,
+                      });
+                      invalidateCachePrefix('goals');
+                    }}
+                    class="w-full rounded-xl border border-[#1F1F24] bg-black px-3 py-2 text-xs text-white"
+                  >
+                    <option value="">Sin meta</option>
+                    {goalsList.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        🎯 {g.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label class="mb-1 block text-xs text-[#8E8E93]">Descripción</label>

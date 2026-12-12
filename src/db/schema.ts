@@ -268,6 +268,7 @@ export const healthDailySummaries = sqliteTable(
     totalCalories: real('total_calories'),
     distanceMeters: real('distance_meters'),
     spo2Avg: real('spo2_avg'),
+    weightKg: real('weight_kg'),
     syncedAt: text('synced_at').notNull(),
   },
   (table) => [
@@ -527,15 +528,29 @@ export const goalKeyResults = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
     metricType: text('metric_type', {
-      enum: ['manual_number', 'tasks_linked', 'habit_streak', 'finance_account'],
+      enum: [
+        'manual_number',
+        'tasks_linked',
+        'project_progress',
+        'habit_streak',
+        'finance_account',
+        'finance_savings_total',
+        'health_weight',
+        'health_steps_total',
+        'health_steps_avg',
+        'health_workouts_count',
+        'health_sleep_avg',
+      ],
     })
       .notNull()
       .default('manual_number'),
+    startValue: real('start_value'),
     currentValue: real('current_value').notNull().default(0),
     targetValue: real('target_value').notNull().default(100),
     unit: text('unit'),
     linkedHabitId: text('linked_habit_id'),
     linkedAccountId: text('linked_account_id'),
+    linkedProjectId: text('linked_project_id'),
     position: integer('position').notNull().default(0),
     createdAt: text('created_at').notNull(),
   },

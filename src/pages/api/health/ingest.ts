@@ -20,6 +20,7 @@ const dailySummaryItem = z.object({
   totalCalories: z.number().min(0).nullable().optional(),
   distanceMeters: z.number().min(0).nullable().optional(),
   spo2Avg: z.number().min(0).max(100).nullable().optional(),
+  weightKg: z.number().min(20).max(400).nullable().optional(),
 });
 
 const workoutItem = z.object({
@@ -76,6 +77,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         totalCalories: s.totalCalories ?? null,
         distanceMeters: s.distanceMeters ?? null,
         spo2Avg: s.spo2Avg ?? null,
+        weightKg: s.weightKg ?? null,
         syncedAt: now,
       })
       .onConflictDoUpdate({
@@ -105,6 +107,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           ...(s.totalCalories !== undefined ? { totalCalories: s.totalCalories } : {}),
           ...(s.distanceMeters !== undefined ? { distanceMeters: s.distanceMeters } : {}),
           ...(s.spo2Avg !== undefined ? { spo2Avg: s.spo2Avg } : {}),
+          ...(s.weightKg !== undefined ? { weightKg: s.weightKg } : {}),
           syncedAt: now,
         },
       });

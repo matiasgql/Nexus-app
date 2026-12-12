@@ -5,6 +5,8 @@ import {
   financeCategories,
   financeRecurring,
   financeTransactions,
+  goalKeyResults,
+  goals,
   habitLogs,
   habits,
   healthDailySummaries,
@@ -37,6 +39,8 @@ export const GET: APIRoute = async ({ locals }) => {
     userFinCategories,
     userFinTransactions,
     userFinRecurring,
+    userGoals,
+    userGoalKeyResults,
   ] = await Promise.all([
     locals.db.select().from(projects).where(eq(projects.userId, userId)),
     locals.db.select().from(tasks).where(eq(tasks.userId, userId)),
@@ -52,6 +56,8 @@ export const GET: APIRoute = async ({ locals }) => {
     locals.db.select().from(financeCategories).where(eq(financeCategories.userId, userId)),
     locals.db.select().from(financeTransactions).where(eq(financeTransactions.userId, userId)),
     locals.db.select().from(financeRecurring).where(eq(financeRecurring.userId, userId)),
+    locals.db.select().from(goals).where(eq(goals.userId, userId)),
+    locals.db.select().from(goalKeyResults).where(eq(goalKeyResults.userId, userId)),
   ]);
 
   const payload = {
@@ -72,6 +78,8 @@ export const GET: APIRoute = async ({ locals }) => {
     financeCategories: userFinCategories,
     financeTransactions: userFinTransactions,
     financeRecurring: userFinRecurring,
+    goals: userGoals,
+    goalKeyResults: userGoalKeyResults,
   };
 
   return new Response(JSON.stringify(payload, null, 2), {
