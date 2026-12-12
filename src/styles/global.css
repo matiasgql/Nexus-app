@@ -46,8 +46,7 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-wrap: pretty;
-    overscroll-behavior-y: contain;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   astro-island {
