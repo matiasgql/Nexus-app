@@ -535,7 +535,7 @@ export function FinanceView() {
 
   if (loading && !summary) {
     return (
-      <div class="space-y-4">
+      <div key="finance-loading" class="space-y-4">
         <div class="h-10 w-64 rounded-xl bg-[#0D0D0F]" />
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[1, 2, 3, 4].map((i) => (
@@ -552,7 +552,7 @@ export function FinanceView() {
   const primaryCurrency = liquidCurrencies[0]?.[0] ?? cardsMonthCurrencies[0]?.[0] ?? 'ARS';
 
   return (
-    <div class="space-y-6">
+    <div key="finance-content" class="space-y-6">
       {/* Header */}
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>

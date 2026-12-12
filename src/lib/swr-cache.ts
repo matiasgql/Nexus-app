@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 
 const memCache = new Map<string, unknown>();
 const PREFIX = 'nexus_swr:';
@@ -40,16 +40,19 @@ export function invalidateCachePrefix(prefix: string): void {
 }
 
 export function useCachedFetch<T>(key: string, fetcher: () => Promise<T>) {
-  const [data, setData] = useState<T | null>(() => getCached<T>(key));
-  const [loading, setLoading] = useState<boolean>(() => getCached<T>(key) === null);
+  const [data, setData] = useState<T | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
 
-  useEffect(() => {
-    let active = true;
+  useLayoutEffect(() => {
     const cached = getCached<T>(key);
     if (cached !== null) {
       setData(cached);
       setLoading(false);
     }
+  }, [key]);
+
+  useEffect(() => {
+    let active = true;
     fetcher()
       .then((fresh) => {
         if (!active) return;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { getCached, invalidateCachePrefix, setCached } from '../lib/swr-cache';
 import type {
   GoalCategory,
@@ -53,8 +53,16 @@ interface KrDraft {
 }
 
 export function GoalsView() {
-  const [goals, setGoals] = useState<GoalDTO[]>(() => getCached<{ goals?: GoalDTO[] }>('goals')?.goals ?? []);
-  const [loading, setLoading] = useState(() => getCached('goals') === null);
+  const [goals, setGoals] = useState<GoalDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useLayoutEffect(() => {
+    const cached = getCached<{ goals?: GoalDTO[] }>('goals');
+    if (cached) {
+      setGoals(cached.goals ?? []);
+      setLoading(false);
+    }
+  }, []);
   const [tab, setTab] = useState<'all' | 'active' | 'quarterly' | 'annual' | 'completed'>('active');
   const [catFilter, setCatFilter] = useState<'all' | GoalCategory>('all');
 
@@ -333,9 +341,9 @@ export function GoalsView() {
 
       {/* Goals Grid */}
       {loading ? (
-        <div class="h-48 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
+        <div key="goals-loading" class="h-48 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
       ) : filtered.length === 0 ? (
-        <div class="rounded-2xl border border-dashed border-[#1F1F24] bg-[#0D0D0F] p-10 text-center">
+        <div key="goals-empty" class="rounded-2xl border border-dashed border-[#1F1F24] bg-[#0D0D0F] p-10 text-center">
           <p class="text-sm font-medium text-white">No hay metas en esta vista</p>
           <p class="mt-1 text-xs text-[#8E8E93]">
             Creá tu primera meta con Key Results medibles o vinculados a tus tareas y hábitos.
@@ -350,7 +358,7 @@ export function GoalsView() {
           </button>
         </div>
       ) : (
-        <div class="grid gap-4 md:grid-cols-2">
+        <div key="goals-grid" class="grid gap-4 md:grid-cols-2">
           {filtered.map((g) => {
             const badge = paceBadge(g.pace);
             return (

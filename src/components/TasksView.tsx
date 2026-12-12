@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { addDaysIso, todayIsoDate } from '../lib/dates';
 import { getCached, setCached } from '../lib/swr-cache';
 import type { Priority, ProjectDTO, TaskDTO, TaskStatus } from '../lib/types';
@@ -20,9 +20,21 @@ function priorityPillClass(p: Priority): string {
 }
 
 export function TasksView() {
-  const [tasks, setTasks] = useState<TaskDTO[]>(() => getCached<{ tasks?: TaskDTO[] }>('tasks')?.tasks ?? []);
-  const [projects, setProjects] = useState<ProjectDTO[]>(() => getCached<{ projects?: ProjectDTO[] }>('projects')?.projects ?? []);
-  const [loading, setLoading] = useState(() => getCached('tasks') === null);
+  const [tasks, setTasks] = useState<TaskDTO[]>([]);
+  const [projects, setProjects] = useState<ProjectDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useLayoutEffect(() => {
+    const cachedTasks = getCached<{ tasks?: TaskDTO[] }>('tasks');
+    const cachedProjects = getCached<{ projects?: ProjectDTO[] }>('projects');
+    if (cachedTasks) {
+      setTasks(cachedTasks.tasks ?? []);
+      setLoading(false);
+    }
+    if (cachedProjects) {
+      setProjects(cachedProjects.projects ?? []);
+    }
+  }, []);
   const [view, setView] = useState<ViewMode>('tabla');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
   const [drawerTaskId, setDrawerTaskId] = useState<string | null>(null);
@@ -533,9 +545,9 @@ export function TasksView() {
 
       {/* Main Content Area */}
       {loading ? (
-        <div class="h-48 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
+        <div key="tasks-loading" class="h-48 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
       ) : view === 'kanban' ? (
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div key="tasks-kanban" class="grid grid-cols-1 md:grid-cols-3 gap-4">
           {(
             [
               ['incompleto', 'Incompleto'],
@@ -658,7 +670,7 @@ export function TasksView() {
           })}
         </div>
       ) : view === 'proyectos' ? (
-        <div class="space-y-4">
+        <div key="tasks-projects" class="space-y-4">
           {[...projects, { id: 'none', name: 'Sin proyecto', color: '#8E8E93' }].map(
             (proj) => {
               const pTasks = filteredTasks.filter((t) =>
@@ -711,7 +723,7 @@ export function TasksView() {
         </div>
       ) : (
         /* Quick Table View */
-        <div class="overflow-x-auto rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]">
+        <div key="tasks-table" class="overflow-x-auto rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]">
           <table class="w-full min-w-[920px] border-collapse text-left text-xs">
             <thead>
               <tr class="border-b border-[#1F1F24] text-[11px] uppercase tracking-wider text-[#8E8E93]">

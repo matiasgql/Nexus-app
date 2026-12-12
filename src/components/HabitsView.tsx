@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { addDaysIso, todayIsoDate } from '../lib/dates';
 import { getCached, setCached } from '../lib/swr-cache';
 import type { HabitDTO } from '../lib/types';
@@ -62,9 +62,18 @@ function HabitHeatmap({
 }
 
 export function HabitsView() {
-  const [habits, setHabits] = useState<HabitDTO[]>(() => getCached<{ habits?: HabitDTO[] }>('habits')?.habits ?? []);
+  const [habits, setHabits] = useState<HabitDTO[]>([]);
   const [today, setToday] = useState(() => todayIsoDate(new Date().getTimezoneOffset()));
-  const [loading, setLoading] = useState(() => getCached('habits') === null);
+  const [loading, setLoading] = useState(true);
+
+  useLayoutEffect(() => {
+    const cached = getCached<{ habits?: HabitDTO[]; today?: string }>('habits');
+    if (cached) {
+      setHabits(cached.habits ?? []);
+      if (cached.today) setToday(cached.today);
+      setLoading(false);
+    }
+  }, []);
 
   const [name, setName] = useState('');
   const [color, setColor] = useState('#0A84FF');
@@ -249,13 +258,13 @@ export function HabitsView() {
 
       {/* Individual Habits */}
       {loading ? (
-        <div class="h-40 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
+        <div key="habits-loading" class="h-40 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
       ) : habits.length === 0 ? (
-        <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-8 text-center text-sm text-[#8E8E93]">
+        <div key="habits-empty" class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-8 text-center text-sm text-[#8E8E93]">
           Agregá tu primer hábito arriba para empezar a registrar rachas.
         </div>
       ) : (
-        <div class="space-y-4">
+        <div key="habits-list" class="space-y-4">
           {habits.map((h) => {
             const completedSet = new Set(
               (h.logs ?? []).filter((l) => l.completed).map((l) => l.date)

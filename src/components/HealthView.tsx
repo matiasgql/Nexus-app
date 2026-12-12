@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { formatMinutesAsHours, todayIsoDate } from '../lib/dates';
 import { isAndroidNative, runNativeHealthSyncNow } from '../lib/native-health';
 import { getCached, setCached } from '../lib/swr-cache';
@@ -17,8 +17,16 @@ interface HealthPayload {
 
 export function HealthView() {
   const [range, setRange] = useState<7 | 30 | 90>(30);
-  const [data, setData] = useState<HealthPayload | null>(() => getCached<HealthPayload>('health:summary:30'));
-  const [loading, setLoading] = useState(() => getCached('health:summary:30') === null);
+  const [data, setData] = useState<HealthPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useLayoutEffect(() => {
+    const cached = getCached<HealthPayload>(`health:summary:${range}`);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    }
+  }, [range]);
   const [nativeAndroid, setNativeAndroid] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
@@ -311,9 +319,9 @@ export function HealthView() {
       </div>
 
       {loading ? (
-        <div class="h-64 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
+        <div key="health-loading" class="h-64 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
       ) : (
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div key="health-charts" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Sleep Phases Stacked Bar SVG */}
           <div class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">

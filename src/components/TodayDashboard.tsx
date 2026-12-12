@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { formatMinutesAsHours } from '../lib/dates';
 import { isAndroidNative, runNativeHealthSyncNow } from '../lib/native-health';
 import { getCached, setCached } from '../lib/swr-cache';
@@ -112,8 +112,24 @@ function HealthRing({
 }
 
 export function TodayDashboard() {
-  const [data, setData] = useState<DashboardPayload | null>(() => getCached<DashboardPayload>('dashboard'));
-  const [loading, setLoading] = useState(() => getCached<DashboardPayload>('dashboard') === null);
+  const [data, setData] = useState<DashboardPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useLayoutEffect(() => {
+    const cached = getCached<DashboardPayload>('dashboard');
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+      if (cached.latestMood && cached.latestMood.timestamp.slice(0, 10) === cached.today) {
+        setEnergy(cached.latestMood.energyLevel);
+        setMood(cached.latestMood.moodLevel);
+      }
+      if (cached.scratchpadNote) {
+        setScratchNoteId(cached.scratchpadNote.id);
+        setScratchText(cached.scratchpadNote.content);
+      }
+    }
+  }, []);
   const [nativeAndroid, setNativeAndroid] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [energy, setEnergy] = useState<number>(3);
@@ -465,7 +481,7 @@ export function TodayDashboard() {
 
   if (loading || !data) {
     return (
-      <div class="space-y-4">
+      <div key="today-skeleton" class="space-y-4">
         <div class="h-16 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div class="lg:col-span-7 h-96 rounded-2xl border border-[#1F1F24] bg-[#0D0D0F]" />
@@ -506,7 +522,7 @@ export function TodayDashboard() {
   const currentMinuteInHour = nowMinutes % 60;
 
   return (
-    <div class="space-y-5">
+    <div key="today-content" class="space-y-5">
       {/* 1. Header de Momentum & Score Diario */}
       <header class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 sm:p-5 transition-all duration-150">
         <div class="flex flex-wrap items-center justify-between gap-4">
