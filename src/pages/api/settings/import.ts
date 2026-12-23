@@ -5,8 +5,14 @@ import {
   financeCategories,
   financeRecurring,
   financeTransactions,
+  foodPlates,
+  groceryItems,
+  groceryLists,
+  mealMenuItems,
+  mealMenus,
   notes,
   projects,
+  recipes,
   tasks,
 } from '../../../db/schema';
 import { ensureDefaultAccount } from '../../../lib/finance';
@@ -61,6 +67,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
   let rawFinCategories: unknown[] = [];
   let rawFinTransactions: unknown[] = [];
   let rawFinRecurring: unknown[] = [];
+  let rawRecipes: unknown[] = [];
+  let rawFoodPlates: unknown[] = [];
+  let rawMealMenus: unknown[] = [];
+  let rawMealMenuItems: unknown[] = [];
+  let rawGroceryLists: unknown[] = [];
+  let rawGroceryItems: unknown[] = [];
 
   if (Array.isArray(raw)) {
     rawTasks = raw;
@@ -73,6 +85,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (Array.isArray(obj.financeCategories)) rawFinCategories = obj.financeCategories;
     if (Array.isArray(obj.financeTransactions)) rawFinTransactions = obj.financeTransactions;
     if (Array.isArray(obj.financeRecurring)) rawFinRecurring = obj.financeRecurring;
+    if (Array.isArray(obj.recipes)) rawRecipes = obj.recipes;
+    if (Array.isArray(obj.foodPlates)) rawFoodPlates = obj.foodPlates;
+    if (Array.isArray(obj.mealMenus)) rawMealMenus = obj.mealMenus;
+    if (Array.isArray(obj.mealMenuItems)) rawMealMenuItems = obj.mealMenuItems;
+    if (Array.isArray(obj.groceryLists)) rawGroceryLists = obj.groceryLists;
+    if (Array.isArray(obj.groceryItems)) rawGroceryItems = obj.groceryItems;
   } else {
     return errorJson('Formato JSON no reconocido', 400);
   }
@@ -81,6 +99,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   let importedProjects = 0;
   let importedNotes = 0;
   let importedFinance = 0;
+  let importedFood = 0;
   const now = new Date().toISOString();
 
   for (const rp of rawProjects) {
@@ -258,6 +277,197 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
   }
 
+  // Import Food / Comidas data (mapping old IDs -> new IDs safely)
+  const recipeIdMap = new Map<string, string>();
+  const validRecipeCats = new Set([
+    'desayuno',
+    'almuerzo',
+    'cena',
+    'snack',
+    'postre',
+    'bebida',
+    'otro',
+  ]);
+  for (const rr of rawRecipes) {
+    if (!rr || typeof rr !== 'object') continue;
+    const obj = rr as Record<string, unknown>;
+    if (typeof obj.title !== 'string' || !obj.title.trim()) continue;
+    const newId = crypto.randomUUID();
+    if (typeof obj.id === 'string') recipeIdMap.set(obj.id, newId);
+    const cat = typeof obj.category === 'string' && validRecipeCats.has(obj.category)
+      ? (obj.category as 'desayuno' | 'almuerzo' | 'cena' | 'snack' | 'postre' | 'bebida' | 'otro')
+      : 'almuerzo';
+    await locals.db.insert(recipes).values({
+      id: newId,
+      userId,
+      title: obj.title.trim().slice(0, 160),
+      description: typeof obj.description === 'string' ? obj.description : null,
+      photoId: null,
+      category: cat,
+      prepMinutes: obj.prepMinutes != null ? Number(obj.prepMinutes) || null : null,
+      cookMinutes: obj.cookMinutes != null ? Number(obj.cookMinutes) || null : null,
+      servings: Math.max(1, Number(obj.servings) || 2),
+      ingredientsJson:
+        typeof obj.ingredientsJson === 'string'
+          ? obj.ingredientsJson
+          : JSON.stringify(Array.isArray(obj.ingredients) ? obj.ingredients : []),
+      stepsJson:
+        typeof obj.stepsJson === 'string'
+          ? obj.stepsJson
+          : JSON.stringify(Array.isArray(obj.steps) ? obj.steps : []),
+      sourceUrl: typeof obj.sourceUrl === 'string' ? obj.sourceUrl : null,
+      isFavorite: Boolean(obj.isFavorite),
+      tagsJson:
+        typeof obj.tagsJson === 'string'
+          ? obj.tagsJson
+          : JSON.stringify(Array.isArray(obj.tags) ? obj.tags : []),
+      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : now,
+      updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : now,
+    });
+    importedFood++;
+  }
+
+  const validMealTypes = new Set(['desayuno', 'almuerzo', 'merienda', 'cena', 'snack']);
+  const validContexts = new Set(['casa', 'afuera', 'cafe', 'delivery']);
+  for (const rp of rawFoodPlates) {
+    if (!rp || typeof rp !== 'object') continue;
+    const obj = rp as Record<string, unknown>;
+    if (typeof obj.title !== 'string' || !obj.title.trim()) continue;
+    const mealType = typeof obj.mealType === 'string' && validMealTypes.has(obj.mealType)
+      ? (obj.mealType as 'desayuno' | 'almuerzo' | 'merienda' | 'cena' | 'snack')
+      : 'almuerzo';
+    const context = typeof obj.context === 'string' && validContexts.has(obj.context)
+      ? (obj.context as 'casa' | 'afuera' | 'cafe' | 'delivery')
+      : 'casa';
+    const mappedRecipeId =
+      typeof obj.recipeId === 'string' ? (recipeIdMap.get(obj.recipeId) ?? null) : null;
+    await locals.db.insert(foodPlates).values({
+      id: crypto.randomUUID(),
+      userId,
+      title: obj.title.trim().slice(0, 160),
+      recipeId: mappedRecipeId,
+      photoId: null,
+      mealType,
+      context,
+      eatenAt: typeof obj.eatenAt === 'string' ? obj.eatenAt : now,
+      date: typeof obj.date === 'string' ? obj.date.slice(0, 10) : now.slice(0, 10),
+      notes: typeof obj.notes === 'string' ? obj.notes : null,
+      isFavorite: Boolean(obj.isFavorite),
+      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : now,
+    });
+    importedFood++;
+  }
+
+  const menuIdMap = new Map<string, string>();
+  for (const rm of rawMealMenus) {
+    if (!rm || typeof rm !== 'object') continue;
+    const obj = rm as Record<string, unknown>;
+    if (typeof obj.name !== 'string' || !obj.name.trim()) continue;
+    const newId = crypto.randomUUID();
+    if (typeof obj.id === 'string') menuIdMap.set(obj.id, newId);
+    await locals.db.insert(mealMenus).values({
+      id: newId,
+      userId,
+      name: obj.name.trim().slice(0, 120),
+      type: obj.type === 'event' ? 'event' : 'weekly',
+      startDate: typeof obj.startDate === 'string' ? obj.startDate.slice(0, 10) : null,
+      archived: Boolean(obj.archived),
+      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : now,
+    });
+    importedFood++;
+  }
+
+  const validMealSlots = new Set(['desayuno', 'almuerzo', 'merienda', 'cena', 'otro']);
+  for (const rmi of rawMealMenuItems) {
+    if (!rmi || typeof rmi !== 'object') continue;
+    const obj = rmi as Record<string, unknown>;
+    const mappedMenuId = typeof obj.menuId === 'string' ? menuIdMap.get(obj.menuId) : undefined;
+    if (!mappedMenuId || typeof obj.customTitle !== 'string' || !obj.customTitle.trim()) continue;
+    const mealSlot = typeof obj.mealSlot === 'string' && validMealSlots.has(obj.mealSlot)
+      ? (obj.mealSlot as 'desayuno' | 'almuerzo' | 'merienda' | 'cena' | 'otro')
+      : 'almuerzo';
+    const mappedRecipeId =
+      typeof obj.recipeId === 'string' ? (recipeIdMap.get(obj.recipeId) ?? null) : null;
+    await locals.db.insert(mealMenuItems).values({
+      id: crypto.randomUUID(),
+      menuId: mappedMenuId,
+      userId,
+      dayOfWeek: obj.dayOfWeek != null ? Number(obj.dayOfWeek) : null,
+      date: typeof obj.date === 'string' ? obj.date.slice(0, 10) : null,
+      mealSlot,
+      recipeId: mappedRecipeId,
+      customTitle: obj.customTitle.trim().slice(0, 160),
+      servings: Math.max(1, Number(obj.servings) || 2),
+      done: Boolean(obj.done),
+      position: Number(obj.position) || 0,
+    });
+    importedFood++;
+  }
+
+  const groceryListIdMap = new Map<string, string>();
+  for (const rgl of rawGroceryLists) {
+    if (!rgl || typeof rgl !== 'object') continue;
+    const obj = rgl as Record<string, unknown>;
+    if (typeof obj.name !== 'string' || !obj.name.trim()) continue;
+    const newId = crypto.randomUUID();
+    if (typeof obj.id === 'string') groceryListIdMap.set(obj.id, newId);
+    await locals.db.insert(groceryLists).values({
+      id: newId,
+      userId,
+      name: obj.name.trim().slice(0, 120),
+      archived: Boolean(obj.archived),
+      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : now,
+    });
+    importedFood++;
+  }
+
+  const validAisles = new Set([
+    'verduleria',
+    'carniceria',
+    'lacteos',
+    'almacen',
+    'panaderia',
+    'congelados',
+    'bebidas',
+    'limpieza',
+    'otros',
+  ]);
+  for (const rgi of rawGroceryItems) {
+    if (!rgi || typeof rgi !== 'object') continue;
+    const obj = rgi as Record<string, unknown>;
+    const mappedListId =
+      typeof obj.listId === 'string' ? groceryListIdMap.get(obj.listId) : undefined;
+    if (!mappedListId || typeof obj.name !== 'string' || !obj.name.trim()) continue;
+    const aisle = typeof obj.aisle === 'string' && validAisles.has(obj.aisle)
+      ? (obj.aisle as
+          | 'verduleria'
+          | 'carniceria'
+          | 'lacteos'
+          | 'almacen'
+          | 'panaderia'
+          | 'congelados'
+          | 'bebidas'
+          | 'limpieza'
+          | 'otros')
+      : 'otros';
+    const mappedRecipeId =
+      typeof obj.sourceRecipeId === 'string'
+        ? (recipeIdMap.get(obj.sourceRecipeId) ?? null)
+        : null;
+    await locals.db.insert(groceryItems).values({
+      id: crypto.randomUUID(),
+      listId: mappedListId,
+      userId,
+      name: obj.name.trim().slice(0, 120),
+      quantity: typeof obj.quantity === 'string' ? obj.quantity.slice(0, 60) : null,
+      aisle,
+      checked: Boolean(obj.checked),
+      sourceRecipeId: mappedRecipeId,
+      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : now,
+    });
+    importedFood++;
+  }
+
   return json({
     ok: true,
     imported: {
@@ -265,6 +475,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       projects: importedProjects,
       notes: importedNotes,
       finance: importedFinance,
+      food: importedFood,
     },
   });
 };
