@@ -17,6 +17,11 @@ import { IconPlus, IconSync } from './Icons';
 
 interface DashboardPayload {
   today: string;
+  pinnedGoals?: GoalDTO[];
+  foodToday?: {
+    plates: { id: string; title: string; photoUrl: string | null; mealType: string; context: string }[];
+    planned: { id: string; customTitle: string; mealSlot: string; done: boolean }[];
+  };
   user: { id: string; name: string; email: string; role: string };
   dailyScore: number;
   globalStreak: number;
@@ -853,6 +858,73 @@ export function TodayDashboard() {
               </div>
             </section>
           )}
+
+          {/* Comidas de hoy */}
+          <section class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-white">Comidas de hoy</h2>
+              <a
+                href="/comidas"
+                class="rounded-full border border-[#0A84FF]/40 bg-[#0A84FF]/15 px-2.5 py-0.5 text-[11px] font-medium text-[#0A84FF]"
+              >
+                + Plato
+              </a>
+            </div>
+            {(data.foodToday?.plates.length ?? 0) === 0 &&
+            (data.foodToday?.planned.length ?? 0) === 0 ? (
+              <p class="text-xs text-[#8E8E93]">
+                Sin platos registrados hoy.{' '}
+                <a href="/comidas" class="text-[#0A84FF] hover:underline">
+                  Abrir diario →
+                </a>
+              </p>
+            ) : (
+              <div class="space-y-2.5">
+                {(data.foodToday?.plates.length ?? 0) > 0 && (
+                  <div class="flex gap-2 overflow-x-auto pb-1">
+                    {data.foodToday!.plates.map((p) => (
+                      <a
+                        key={p.id}
+                        href="/comidas"
+                        class="flex shrink-0 items-center gap-2 rounded-xl border border-[#1F1F24] bg-black p-1.5 pr-3 hover:border-[#0A84FF]/40"
+                      >
+                        {p.photoUrl ? (
+                          <img
+                            src={p.photoUrl}
+                            alt={p.title}
+                            class="h-9 w-9 rounded-lg object-cover"
+                          />
+                        ) : (
+                          <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-[#121215] text-base">
+                            🍽️
+                          </div>
+                        )}
+                        <div class="min-w-0">
+                          <p class="max-w-[120px] truncate text-xs font-medium text-white">
+                            {p.title}
+                          </p>
+                          <p class="text-[10px] capitalize text-[#8E8E93]">{p.mealType}</p>
+                        </div>
+                      </a>
+                    ))}
+                  </div>
+                )}
+                {(data.foodToday?.planned.length ?? 0) > 0 && (
+                  <div class="flex flex-wrap gap-1.5">
+                    {data.foodToday!.planned.map((pl) => (
+                      <a
+                        key={pl.id}
+                        href="/comidas"
+                        class="rounded-full border border-[#1F1F24] bg-black px-2.5 py-1 text-[11px] text-[#8E8E93] hover:text-white"
+                      >
+                        Plan: <span class="text-white">{pl.customTitle}</span>
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
 
           {/* Hábitos de Hoy */}
           <section class="rounded-2xl border border-[#1F1F24] bg-[#0D0D0F] p-4 space-y-3 transition-all duration-150">

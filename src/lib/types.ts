@@ -267,3 +267,139 @@ export interface GoalDTO {
   daysRemaining: number | null;
   keyResults: GoalKeyResultDTO[];
 }
+
+
+// ============================================================================
+// COMIDAS, RECETARIO, DIARIO VISUAL, MENÚS & COMPRAS (/comidas)
+// ============================================================================
+
+export type RecipeCategory =
+  | 'desayuno'
+  | 'almuerzo'
+  | 'cena'
+  | 'snack'
+  | 'postre'
+  | 'bebida'
+  | 'otro';
+
+export type MealType = 'desayuno' | 'almuerzo' | 'merienda' | 'cena' | 'snack';
+export type PlateContext = 'casa' | 'afuera' | 'cafe' | 'delivery';
+export type MealSlot = 'desayuno' | 'almuerzo' | 'merienda' | 'cena' | 'otro';
+export type GroceryAisle =
+  | 'verduleria'
+  | 'carniceria'
+  | 'lacteos'
+  | 'almacen'
+  | 'panaderia'
+  | 'congelados'
+  | 'bebidas'
+  | 'limpieza'
+  | 'otros';
+
+export interface RecipeIngredientDTO {
+  name: string;
+  amount?: string;
+  unit?: string;
+  aisle: GroceryAisle;
+}
+
+export interface RecipeDTO {
+  id: string;
+  userId: string;
+  title: string;
+  description: string | null;
+  photoId: string | null;
+  photoUrl: string | null;
+  category: RecipeCategory;
+  prepMinutes: number | null;
+  cookMinutes: number | null;
+  servings: number;
+  ingredients: RecipeIngredientDTO[];
+  steps: string[];
+  sourceUrl: string | null;
+  isFavorite: boolean;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FoodPlateDTO {
+  id: string;
+  userId: string;
+  title: string;
+  recipeId: string | null;
+  photoId: string | null;
+  photoUrl: string | null;
+  mealType: MealType;
+  context: PlateContext;
+  eatenAt: string;
+  date: string;
+  notes: string | null;
+  isFavorite: boolean;
+  createdAt: string;
+}
+
+export interface MealMenuItemDTO {
+  id: string;
+  menuId: string;
+  userId: string;
+  dayOfWeek: number | null;
+  date: string | null;
+  mealSlot: MealSlot;
+  recipeId: string | null;
+  customTitle: string;
+  servings: number;
+  done: boolean;
+  position: number;
+}
+
+export interface MealMenuDTO {
+  id: string;
+  userId: string;
+  name: string;
+  type: 'weekly' | 'event';
+  startDate: string | null;
+  archived: boolean;
+  createdAt: string;
+  items: MealMenuItemDTO[];
+}
+
+export interface GroceryItemDTO {
+  id: string;
+  listId: string;
+  userId: string;
+  name: string;
+  quantity: string | null;
+  aisle: GroceryAisle;
+  checked: boolean;
+  sourceRecipeId: string | null;
+  createdAt: string;
+}
+
+export interface GroceryListDTO {
+  id: string;
+  userId: string;
+  name: string;
+  archived: boolean;
+  createdAt: string;
+  items: GroceryItemDTO[];
+}
+
+export interface FoodSummaryDTO {
+  period: 'month' | 'year';
+  value: string;
+  totalPlates: number;
+  platesByDate: Record<
+    string,
+    { id: string; title: string; photoUrl: string | null; mealType: MealType }[]
+  >;
+  contextBreakdown: {
+    casa: number;
+    afuera: number;
+    cafe: number;
+    delivery: number;
+  };
+  topPlates: { title: string; count: number; photoUrl: string | null }[];
+  avgTimesByMeal: Partial<Record<MealType, string>>;
+  favorites: FoodPlateDTO[];
+}

@@ -4,9 +4,11 @@ import {
   financeAccounts,
   financeRecurring,
   financeTransactions,
+  foodPlates,
   habitLogs,
   habits,
   healthDailySummaries,
+  mealMenuItems,
   moodLogs,
   notes,
   projects,
@@ -221,9 +223,42 @@ export const GET: APIRoute = async ({ locals, url }) => {
   const allGoals = await getComputedGoals(locals.db, locals.user.id);
   const pinnedGoals = allGoals.filter((g) => g.pinned && g.status === 'active');
 
+  // Food today (plates logged today + planned menu items for current day of week)
+  const [y, m, d] = today.split('-').map(Number);
+  const dowMon0 = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
+  const [todayPlatesRows, menuItemsRows] = await Promise.all([
+    locals.db
+      .select()
+      .from(foodPlates)
+      .where(and(eq(foodPlates.userId, userId), eq(foodPlates.date, today)))
+      .orderBy(desc(foodPlates.eatenAt)),
+    locals.db
+      .select()
+      .from(mealMenuItems)
+      .where(eq(mealMenuItems.userId, userId)),
+  ]);
+  const plannedToday = menuItemsRows.filter(
+    (it) => it.dayOfWeek === dowMon0 || it.date === today
+  );
+
   return json({
     today,
     pinnedGoals,
+    foodToday: {
+      plates: todayPlatesRows.map((p) => ({
+        id: p.id,
+        title: p.title,
+        photoUrl: p.photoId ? `/api/media/${p.photoId}` : null,
+        mealType: p.mealType,
+        context: p.context,
+      })),
+      planned: plannedToday.map((it) => ({
+        id: it.id,
+        customTitle: it.customTitle,
+        mealSlot: it.mealSlot,
+        done: it.done,
+      })),
+    },
     user: {
       id: locals.user.id,
       name: locals.user.name,

@@ -556,3 +556,172 @@ export const goalKeyResults = sqliteTable(
   },
   (table) => [index('idx_goal_krs_user_goal').on(table.userId, table.goalId)]
 );
+
+
+// ============================================================================
+// COMIDAS, RECETARIO, DIARIO VISUAL, MENÚS & COMPRAS (/comidas)
+// ============================================================================
+
+export const mediaAssets = sqliteTable(
+  'media_assets',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    mimeType: text('mime_type').notNull(),
+    dataBase64: text('data_base64').notNull(),
+    width: integer('width'),
+    height: integer('height'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_media_assets_user_id').on(table.userId, table.id)]
+);
+
+export const recipes = sqliteTable(
+  'recipes',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description'),
+    photoId: text('photo_id'),
+    category: text('category', {
+      enum: ['desayuno', 'almuerzo', 'cena', 'snack', 'postre', 'bebida', 'otro'],
+    })
+      .notNull()
+      .default('almuerzo'),
+    prepMinutes: integer('prep_minutes'),
+    cookMinutes: integer('cook_minutes'),
+    servings: integer('servings').notNull().default(2),
+    ingredientsJson: text('ingredients_json').notNull().default('[]'),
+    stepsJson: text('steps_json').notNull().default('[]'),
+    sourceUrl: text('source_url'),
+    isFavorite: integer('is_favorite', { mode: 'boolean' }).notNull().default(false),
+    tagsJson: text('tags_json').notNull().default('[]'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('idx_recipes_user_category').on(table.userId, table.category)]
+);
+
+export const foodPlates = sqliteTable(
+  'food_plates',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    recipeId: text('recipe_id').references(() => recipes.id, { onDelete: 'set null' }),
+    photoId: text('photo_id'),
+    mealType: text('meal_type', {
+      enum: ['desayuno', 'almuerzo', 'merienda', 'cena', 'snack'],
+    })
+      .notNull()
+      .default('almuerzo'),
+    context: text('context', {
+      enum: ['casa', 'afuera', 'cafe', 'delivery'],
+    })
+      .notNull()
+      .default('casa'),
+    eatenAt: text('eaten_at').notNull(),
+    date: text('date').notNull(),
+    notes: text('notes'),
+    isFavorite: integer('is_favorite', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_food_plates_user_date').on(table.userId, table.date)]
+);
+
+export const mealMenus = sqliteTable(
+  'meal_menus',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    type: text('type', { enum: ['weekly', 'event'] }).notNull().default('weekly'),
+    startDate: text('start_date'),
+    archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_meal_menus_user_archived').on(table.userId, table.archived)]
+);
+
+export const mealMenuItems = sqliteTable(
+  'meal_menu_items',
+  {
+    id: text('id').primaryKey(),
+    menuId: text('menu_id')
+      .notNull()
+      .references(() => mealMenus.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    dayOfWeek: integer('day_of_week'),
+    date: text('date'),
+    mealSlot: text('meal_slot', {
+      enum: ['desayuno', 'almuerzo', 'merienda', 'cena', 'otro'],
+    })
+      .notNull()
+      .default('almuerzo'),
+    recipeId: text('recipe_id'),
+    customTitle: text('custom_title').notNull(),
+    servings: integer('servings').notNull().default(2),
+    done: integer('done', { mode: 'boolean' }).notNull().default(false),
+    position: integer('position').notNull().default(0),
+  },
+  (table) => [index('idx_meal_menu_items_user_menu').on(table.userId, table.menuId)]
+);
+
+export const groceryLists = sqliteTable(
+  'grocery_lists',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_grocery_lists_user_archived').on(table.userId, table.archived)]
+);
+
+export const groceryItems = sqliteTable(
+  'grocery_items',
+  {
+    id: text('id').primaryKey(),
+    listId: text('list_id')
+      .notNull()
+      .references(() => groceryLists.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    quantity: text('quantity'),
+    aisle: text('aisle', {
+      enum: [
+        'verduleria',
+        'carniceria',
+        'lacteos',
+        'almacen',
+        'panaderia',
+        'congelados',
+        'bebidas',
+        'limpieza',
+        'otros',
+      ],
+    })
+      .notNull()
+      .default('otros'),
+    checked: integer('checked', { mode: 'boolean' }).notNull().default(false),
+    sourceRecipeId: text('source_recipe_id'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('idx_grocery_items_user_list').on(table.userId, table.listId)]
+);

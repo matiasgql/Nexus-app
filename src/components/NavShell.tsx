@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import {
   IconCalendar,
   IconFinance,
+  IconFood,
   IconHabits,
   IconHealth,
   IconMore,
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
   { href: '/metas', label: 'Metas', Icon: IconTarget },
   { href: '/habits', label: 'Hábitos', Icon: IconHabits },
   { href: '/health', label: 'Salud', Icon: IconHealth },
+  { href: '/comidas', label: 'Comidas', Icon: IconFood },
   { href: '/finanzas', label: 'Finanzas', Icon: IconFinance },
   { href: '/calendar', label: 'Calendario', Icon: IconCalendar },
   { href: '/notes', label: 'Notas', Icon: IconNotes },
@@ -63,15 +65,16 @@ export function NavShell({ currentPath, userName, userRole }: Props) {
   const mobilePrimary = [
     NAV_ITEMS[0], // Hoy
     NAV_ITEMS[1], // Tareas
-    NAV_ITEMS[5], // Finanzas
+    NAV_ITEMS[6], // Finanzas
     NAV_ITEMS[4], // Salud
   ];
   const mobileSecondary = [
     NAV_ITEMS[2], // Metas
     NAV_ITEMS[3], // Hábitos
-    NAV_ITEMS[6], // Calendario
-    NAV_ITEMS[7], // Notas
-    NAV_ITEMS[8], // Ajustes
+    NAV_ITEMS[5], // Comidas
+    NAV_ITEMS[7], // Calendario
+    NAV_ITEMS[8], // Notas
+    NAV_ITEMS[9], // Ajustes
   ];
 
   return (

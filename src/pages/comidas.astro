@@ -1,0 +1,8 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+import { FoodView } from '../components/FoodView';
+---
+
+<AppLayout title="Comidas">
+  <FoodView client:load />
+</AppLayout>

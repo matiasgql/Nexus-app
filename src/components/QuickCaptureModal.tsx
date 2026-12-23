@@ -26,7 +26,9 @@ function parseFinanceQuickInput(raw: string): {
 }
 
 export function QuickCaptureModal({ open, onClose }: Props) {
-  const [mode, setMode] = useState<'task' | 'note' | 'finance'>('task');
+  const [mode, setMode] = useState<'task' | 'note' | 'finance' | 'food'>('task');
+  const [foodAction, setFoodAction] = useState<'plate' | 'grocery'>('plate');
+  const [foodMealType, setFoodMealType] = useState<'desayuno' | 'almuerzo' | 'merienda' | 'cena' | 'snack'>('almuerzo');
   const [title, setTitle] = useState('');
   const [extra, setExtra] = useState('');
   const [priority, setPriority] = useState<'alta' | 'media' | 'baja'>('media');
@@ -67,6 +69,43 @@ export function QuickCaptureModal({ open, onClose }: Props) {
   const submit = async (e: Event) => {
     e.preventDefault();
     if (saving) return;
+
+    if (mode === 'food') {
+      if (!title.trim()) return;
+      setSaving(true);
+      setError('');
+      try {
+        const res =
+          foodAction === 'plate'
+            ? await fetch('/api/food/plates', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  title: title.trim(),
+                  mealType: foodMealType,
+                  context: 'casa',
+                  tzOffset: new Date().getTimezoneOffset(),
+                }),
+              })
+            : await fetch('/api/food/groceries', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  action: 'add_item',
+                  name: title.trim(),
+                }),
+              });
+        if (!res.ok) throw new Error('No se pudo guardar');
+        setTitle('');
+        onClose();
+        window.dispatchEvent(new CustomEvent('nexus:data-changed'));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Error');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
 
     if (mode === 'finance') {
       if (!parsedFin) {
@@ -177,6 +216,20 @@ export function QuickCaptureModal({ open, onClose }: Props) {
             <button
               type="button"
               onClick={() => {
+                setMode('food');
+                setError('');
+              }}
+              class={`rounded-md px-3 py-1 text-xs font-medium transition ${
+                mode === 'food'
+                  ? 'bg-[#0A84FF] text-white'
+                  : 'text-[#8E8E93] hover:text-[#F4F4F5]'
+              }`}
+            >
+              Comida
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 setMode('note');
                 setError('');
               }}
@@ -268,7 +321,7 @@ export function QuickCaptureModal({ open, onClose }: Props) {
                 </select>
               </div>
             </>
-          ) : (
+          ) : mode === 'food' ? null : (
             <>
               <input
                 type="text"
@@ -315,6 +368,64 @@ export function QuickCaptureModal({ open, onClose }: Props) {
                 </div>
               )}
             </>
+          )}
+
+          {mode === 'food' && (
+            <div class="space-y-3">
+              <div class="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setFoodAction('plate')}
+                  class={`rounded-full border px-3 py-1 text-xs ${
+                    foodAction === 'plate'
+                      ? 'border-[#0A84FF] bg-[#0A84FF]/15 text-[#0A84FF]'
+                      : 'border-[#1F1F24] text-[#8E8E93]'
+                  }`}
+                >
+                  🍽️ Registrar plato hoy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFoodAction('grocery')}
+                  class={`rounded-full border px-3 py-1 text-xs ${
+                    foodAction === 'grocery'
+                      ? 'border-[#0A84FF] bg-[#0A84FF]/15 text-[#0A84FF]'
+                      : 'border-[#1F1F24] text-[#8E8E93]'
+                  }`}
+                >
+                  🛒 A lista de compras
+                </button>
+              </div>
+              <input
+                type="text"
+                autoFocus
+                value={title}
+                onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
+                placeholder={
+                  foodAction === 'plate'
+                    ? '¿Qué comiste?'
+                    : 'Producto para el super (ej. Palta)'
+                }
+                class="w-full rounded-xl border border-[#1F1F24] bg-black px-3.5 py-2.5 text-sm text-white placeholder-[#8E8E93] focus:border-[#0A84FF] focus:outline-none"
+              />
+              {foodAction === 'plate' && (
+                <select
+                  value={foodMealType}
+                  onChange={(e) =>
+                    setFoodMealType(
+                      (e.target as HTMLSelectElement).value as typeof foodMealType
+                    )
+                  }
+                  class="rounded-xl border border-[#1F1F24] bg-black px-3 py-2 text-xs text-white"
+                >
+                  <option value="desayuno">Desayuno</option>
+                  <option value="almuerzo">Almuerzo</option>
+                  <option value="merienda">Merienda</option>
+                  <option value="cena">Cena</option>
+                  <option value="snack">Snack</option>
+                </select>
+              )}
+            </div>
           )}
 
           {error && <p class="text-xs text-red-400">{error}</p>}
