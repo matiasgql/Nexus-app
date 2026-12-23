@@ -130,6 +130,9 @@ class HealthSyncPlugin : Plugin() {
             request
         )
 
+        WidgetStore.schedulePeriodicRefresh(context)
+        WidgetStore.enqueueImmediateRefresh(context)
+
         val res = JSObject().apply {
             put("scheduled", true)
             put("intervalHours", intervalHours)
@@ -143,6 +146,9 @@ class HealthSyncPlugin : Plugin() {
         scope.launch {
             try {
                 val outcome = HealthSyncRunner.sync(context, daysBack)
+                if (outcome.ok) {
+                    WidgetStore.enqueueImmediateRefresh(context)
+                }
                 val res = JSObject().apply {
                     put("ok", outcome.ok)
                     put("summariesSent", outcome.summariesSent)
@@ -157,6 +163,19 @@ class HealthSyncPlugin : Plugin() {
                     put("error", t.message ?: "Sync failed")
                 }
                 call.resolve(res)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun refreshWidgets(call: PluginCall) {
+        scope.launch {
+            try {
+                val snap = WidgetStore.fetchAndCacheSnapshot(context)
+                WidgetUpdater.updateAll(context)
+                call.resolve(JSObject().apply { put("ok", snap != null) })
+            } catch (_: Throwable) {
+                call.resolve(JSObject().apply { put("ok", false) })
             }
         }
     }

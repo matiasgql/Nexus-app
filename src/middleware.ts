@@ -9,6 +9,7 @@ function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PAGE_PATHS.has(pathname)) return true;
   if (pathname.startsWith('/api/auth/')) return true;
   if (pathname === '/api/health/ingest') return true;
+  if (pathname.startsWith('/api/widgets/')) return true;
   if (
     pathname.startsWith('/_astro/') ||
     pathname.startsWith('/favicon') ||

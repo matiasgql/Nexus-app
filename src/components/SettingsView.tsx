@@ -4,6 +4,7 @@ import {
   getHealthBridgeStatus,
   isAndroidNative,
   openAndroidBatterySettings,
+  refreshNativeWidgets,
   requestNativeHealthPermissions,
   runNativeHealthSyncNow,
   type HealthAvailabilityResult,
@@ -364,7 +365,7 @@ export function SettingsView({
                 ? `Disponible: ${healthStatus?.available ? 'Sí' : 'No'} · Permisos: ${
                     healthStatus?.hasPermissions ? 'Concedidos' : 'Pendientes'
                   }`
-                : 'Abrí Nexus desde la app Android para vincular Health Connect en 1 clic.'}
+                : 'Abrí Nexus desde la app Android para vincular Health Connect y los 5 widgets de inicio en 1 clic.'}
             </p>
           </div>
 
@@ -393,6 +394,21 @@ export function SettingsView({
               >
                 <IconSync className="h-3.5 w-3.5" />
                 <span>Sincronizar ahora</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setAndroidMsg('Actualizando widgets...');
+                  const r = await refreshNativeWidgets();
+                  setAndroidMsg(
+                    r.ok
+                      ? 'Widgets actualizados correctamente'
+                      : 'No se pudieron actualizar los widgets (verificá la vinculación)'
+                  );
+                }}
+                class="rounded-xl border border-[#1F1F24] bg-black px-3 py-2 text-xs text-white"
+              >
+                Actualizar widgets
               </button>
               <button
                 type="button"

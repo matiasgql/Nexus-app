@@ -15,6 +15,10 @@ class HealthSyncWorker(
         return@withContext try {
             val outcome = HealthSyncRunner.sync(applicationContext, daysBack = 7)
             if (outcome.ok) {
+                runCatching {
+                    WidgetStore.fetchAndCacheSnapshot(applicationContext)
+                    WidgetUpdater.updateAll(applicationContext)
+                }
                 Result.success()
             } else {
                 Result.retry()

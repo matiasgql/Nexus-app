@@ -4,4 +4,15 @@
     <string name="title_activity_main">Nexus</string>
     <string name="package_name">com.nexus.lifeos</string>
     <string name="custom_url_scheme">com.nexus.lifeos</string>
+
+    <string name="widget_today_name">Nexus · Resumen de Hoy</string>
+    <string name="widget_today_desc">Score diario, tareas, hábitos, salud y finanzas de un vistazo</string>
+    <string name="widget_tasks_name">Nexus · Tareas y Foco</string>
+    <string name="widget_tasks_desc">Completá tus tareas prioritarias en 1 toque desde la pantalla de inicio</string>
+    <string name="widget_habits_name">Nexus · Hábitos y Rachas</string>
+    <string name="widget_habits_desc">Marcá tus hábitos de hoy y mantené tus rachas activas</string>
+    <string name="widget_health_goals_name">Nexus · Salud y Metas</string>
+    <string name="widget_health_goals_desc">Pasos, sueño, peso y progreso en vivo de tus metas fijadas</string>
+    <string name="widget_finance_quick_name">Nexus · Finanzas y Accesos</string>
+    <string name="widget_finance_quick_desc">Saldo disponible, tarjetas del mes y accesos directos a Nexus</string>
 </resources>

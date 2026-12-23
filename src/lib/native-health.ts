@@ -24,6 +24,7 @@ export interface HealthSyncPlugin {
     intervalHours?: number;
   }): Promise<{ scheduled: boolean }>;
   syncNow(options?: { daysBack?: number }): Promise<HealthSyncResult>;
+  refreshWidgets(): Promise<{ ok: boolean }>;
   openBatteryOptimizationSettings(): Promise<{ opened: boolean }>;
 }
 
@@ -72,4 +73,13 @@ export async function runNativeHealthSyncNow(daysBack = 7): Promise<HealthSyncRe
 export async function openAndroidBatterySettings() {
   if (!isAndroidNative()) return { opened: false };
   return HealthSync.openBatteryOptimizationSettings();
+}
+
+export async function refreshNativeWidgets(): Promise<{ ok: boolean }> {
+  if (!isAndroidNative()) return { ok: false };
+  try {
+    return await HealthSync.refreshWidgets();
+  } catch {
+    return { ok: false };
+  }
 }
