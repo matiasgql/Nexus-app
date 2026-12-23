@@ -14,6 +14,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -222,6 +223,44 @@ class HealthSyncPlugin : Plugin() {
                     put("requested", false)
                 })
             }
+        }
+    }
+
+    @PluginMethod
+    fun getWidgetDiagnostics(call: PluginCall) {
+        try {
+            val mgr = AppWidgetManager.getInstance(context)
+            val providers = mgr.getInstalledProvidersForPackage(context.packageName, null)
+            val classes = listOf(
+                TodaySummaryWidgetProvider::class.java,
+                TasksWidgetProvider::class.java,
+                HabitsWidgetProvider::class.java,
+                HealthGoalsWidgetProvider::class.java,
+                FinanceQuickWidgetProvider::class.java
+            )
+            var activeCount = 0
+            for (cls in classes) {
+                activeCount += mgr.getAppWidgetIds(ComponentName(context, cls)).size
+            }
+            val names = JSArray()
+            for (p in providers) {
+                names.put(p.provider.shortClassName)
+            }
+            val res = JSObject().apply {
+                put("registeredCount", providers.size)
+                put("activeCount", activeCount)
+                put("pinSupported", mgr.isRequestPinAppWidgetSupported)
+                put("providerNames", names)
+            }
+            call.resolve(res)
+        } catch (t: Throwable) {
+            call.resolve(JSObject().apply {
+                put("registeredCount", 0)
+                put("activeCount", 0)
+                put("pinSupported", false)
+                put("providerNames", JSArray())
+                put("error", t.message ?: "Diagnostics failed")
+            })
         }
     }
 

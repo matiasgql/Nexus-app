@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import {
   configureNativeHealthSync,
+  getAndroidWidgetDiagnostics,
   getHealthBridgeStatus,
   isAndroidNative,
   openAndroidBatterySettings,
@@ -10,6 +11,7 @@ import {
   runNativeHealthSyncNow,
   type AndroidWidgetType,
   type HealthAvailabilityResult,
+  type WidgetDiagnosticsResult,
 } from '../lib/native-health';
 import {
   applyThemeToDocument,
@@ -75,6 +77,7 @@ export function SettingsView({
   // Native Android state
   const [nativeAndroid, setNativeAndroid] = useState(false);
   const [healthStatus, setHealthStatus] = useState<HealthAvailabilityResult | null>(null);
+  const [widgetDiag, setWidgetDiag] = useState<WidgetDiagnosticsResult | null>(null);
   const [linkingAndroid, setLinkingAndroid] = useState(false);
   const [androidMsg, setAndroidMsg] = useState('');
 
@@ -100,6 +103,7 @@ export function SettingsView({
   useEffect(() => {
     setNativeAndroid(isAndroidNative());
     getHealthBridgeStatus().then(setHealthStatus);
+    getAndroidWidgetDiagnostics().then(setWidgetDiag);
     loadSettings();
   }, [loadSettings]);
 
@@ -436,8 +440,15 @@ export function SettingsView({
                 Widgets de pantalla de inicio
               </h3>
               <p class="mt-0.5 text-[11px] text-[#8E8E93]">
-                Agregá cualquier widget en 1 toque (o buscalos en Widgets → Widgets de Android → Nexus).
+                {widgetDiag
+                  ? `Registrados en Android: ${widgetDiag.registeredCount} · Activos en inicio: ${widgetDiag.activeCount} · Fijar automático: ${widgetDiag.pinSupported ? 'Sí' : 'No (bloqueado por el launcher)'}`
+                  : 'Agregá cualquier widget en 1 toque (o buscalos en Widgets → Más widgets).'}
               </p>
+              {widgetDiag && !widgetDiag.pinSupported && (
+                <p class="mt-1 text-[11px] text-amber-400">
+                  HyperOS desactiva el fijado automático desde apps. Instalá el APK v1.2, limpiá caché de «Lanzador del sistema» y buscalos en Widgets → Más widgets.
+                </p>
+              )}
             </div>
             <div class="flex flex-wrap gap-2">
               {(
