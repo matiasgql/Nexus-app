@@ -1,5 +1,7 @@
 package com.nexus.lifeos
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -176,6 +178,49 @@ class HealthSyncPlugin : Plugin() {
                 call.resolve(JSObject().apply { put("ok", snap != null) })
             } catch (_: Throwable) {
                 call.resolve(JSObject().apply { put("ok", false) })
+            }
+        }
+    }
+
+    @PluginMethod
+    fun pinWidget(call: PluginCall) {
+        val type = call.getString("type") ?: "today"
+        val providerClass = when (type) {
+            "today" -> TodaySummaryWidgetProvider::class.java
+            "tasks" -> TasksWidgetProvider::class.java
+            "habits" -> HabitsWidgetProvider::class.java
+            "health" -> HealthGoalsWidgetProvider::class.java
+            "finance" -> FinanceQuickWidgetProvider::class.java
+            else -> {
+                call.reject("Unknown widget type: $type")
+                return
+            }
+        }
+
+        val mgr = AppWidgetManager.getInstance(context)
+        if (!mgr.isRequestPinAppWidgetSupported) {
+            call.resolve(JSObject().apply {
+                put("supported", false)
+                put("requested", false)
+            })
+            return
+        }
+
+        WidgetStore.schedulePeriodicRefresh(context)
+        WidgetStore.enqueueImmediateRefresh(context)
+
+        bridge.activity.runOnUiThread {
+            try {
+                val ok = mgr.requestPinAppWidget(ComponentName(context, providerClass), null, null)
+                call.resolve(JSObject().apply {
+                    put("supported", true)
+                    put("requested", ok)
+                })
+            } catch (_: Throwable) {
+                call.resolve(JSObject().apply {
+                    put("supported", false)
+                    put("requested", false)
+                })
             }
         }
     }

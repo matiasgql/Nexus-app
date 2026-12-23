@@ -4,9 +4,11 @@ import {
   getHealthBridgeStatus,
   isAndroidNative,
   openAndroidBatterySettings,
+  pinAndroidWidget,
   refreshNativeWidgets,
   requestNativeHealthPermissions,
   runNativeHealthSyncNow,
+  type AndroidWidgetType,
   type HealthAvailabilityResult,
 } from '../lib/native-health';
 import {
@@ -424,6 +426,54 @@ export function SettingsView({
         {androidMsg && (
           <div class="rounded-xl border border-[#0A84FF]/30 bg-[#0A84FF]/10 px-3.5 py-2.5 text-xs text-[#F4F4F5]">
             {androidMsg}
+          </div>
+        )}
+
+        {nativeAndroid && (
+          <div class="border-t border-[#1F1F24] pt-4 space-y-2.5">
+            <div>
+              <h3 class="text-xs font-medium uppercase tracking-wider text-[#8E8E93]">
+                Widgets de pantalla de inicio
+              </h3>
+              <p class="mt-0.5 text-[11px] text-[#8E8E93]">
+                Agregá cualquier widget en 1 toque (o buscalos en Widgets → Widgets de Android → Nexus).
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              {(
+                [
+                  ['today', 'Resumen de Hoy'],
+                  ['tasks', 'Tareas y Foco'],
+                  ['habits', 'Hábitos y Rachas'],
+                  ['health', 'Salud y Metas'],
+                  ['finance', 'Finanzas y Accesos'],
+                ] as [AndroidWidgetType, string][]
+              ).map(([type, label]) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={async () => {
+                    const r = await pinAndroidWidget(type);
+                    if (r.supported && r.requested) {
+                      setAndroidMsg(
+                        `Solicitud enviada para fijar «${label}». Confirmá en el aviso del sistema.`
+                      );
+                    } else if (!r.supported) {
+                      setAndroidMsg(
+                        'Tu launcher no permite fijar widgets automáticamente. Agregalo desde Widgets → Widgets de Android → Nexus.'
+                      );
+                    } else {
+                      setAndroidMsg(
+                        'No se pudo abrir el diálogo para fijar el widget. Instalá la última versión del APK o agregalo desde el selector de widgets.'
+                      );
+                    }
+                  }}
+                  class="rounded-full border border-[#1F1F24] bg-black px-3 py-1.5 text-xs font-medium text-white hover:border-[#0A84FF]"
+                >
+                  + {label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 

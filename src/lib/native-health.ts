@@ -15,6 +15,8 @@ export interface HealthSyncResult {
   error?: string;
 }
 
+export type AndroidWidgetType = 'today' | 'tasks' | 'habits' | 'health' | 'finance';
+
 export interface HealthSyncPlugin {
   isAvailable(): Promise<HealthAvailabilityResult>;
   requestHealthPermissions(): Promise<{ granted: boolean; hasBackgroundPermission?: boolean }>;
@@ -25,6 +27,7 @@ export interface HealthSyncPlugin {
   }): Promise<{ scheduled: boolean }>;
   syncNow(options?: { daysBack?: number }): Promise<HealthSyncResult>;
   refreshWidgets(): Promise<{ ok: boolean }>;
+  pinWidget(options: { type: AndroidWidgetType }): Promise<{ supported: boolean; requested: boolean }>;
   openBatteryOptimizationSettings(): Promise<{ opened: boolean }>;
 }
 
@@ -81,5 +84,16 @@ export async function refreshNativeWidgets(): Promise<{ ok: boolean }> {
     return await HealthSync.refreshWidgets();
   } catch {
     return { ok: false };
+  }
+}
+
+export async function pinAndroidWidget(
+  type: AndroidWidgetType
+): Promise<{ supported: boolean; requested: boolean }> {
+  if (!isAndroidNative()) return { supported: false, requested: false };
+  try {
+    return await HealthSync.pinWidget({ type });
+  } catch {
+    return { supported: false, requested: false };
   }
 }

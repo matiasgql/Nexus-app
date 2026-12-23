@@ -2,6 +2,8 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_finance_quick_desc"
     android:initialLayout="@layout/widget_finance_quick"
+    android:previewImage="@mipmap/ic_launcher"
+    android:previewLayout="@layout/widget_finance_quick"
     android:minWidth="250dp"
     android:minHeight="110dp"
     android:minResizeWidth="180dp"
